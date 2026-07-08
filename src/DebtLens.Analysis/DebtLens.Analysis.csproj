@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DebtLens.Analysis.Tests" />
+    <InternalsVisibleTo Include="DebtLens.Integration.Tests" />
+    <InternalsVisibleTo Include="DebtLens.ArchitectureTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.11.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DebtLens.Core\DebtLens.Core.csproj" />
+    <ProjectReference Include="..\DebtLens.Rules.Abstractions\DebtLens.Rules.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

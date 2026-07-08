@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DebtLens.Integration.Tests" />
+    <InternalsVisibleTo Include="DebtLens.ArchitectureTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="8.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DebtLens.Core\DebtLens.Core.csproj" />
+    <ProjectReference Include="..\DebtLens.Analysis\DebtLens.Analysis.csproj" />
+    <ProjectReference Include="..\DebtLens.Reachability\DebtLens.Reachability.csproj" />
+    <ProjectReference Include="..\DebtLens.Formats\DebtLens.Formats.csproj" />
+    <ProjectReference Include="..\DebtLens.Workspace\DebtLens.Workspace.csproj" />
+    <ProjectReference Include="..\DebtLens.Rules.Abstractions\DebtLens.Rules.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

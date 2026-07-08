@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DebtLens.Core.Tests" />
+    <InternalsVisibleTo Include="DebtLens.Analysis.Tests" />
+    <InternalsVisibleTo Include="DebtLens.Integration.Tests" />
+    <InternalsVisibleTo Include="DebtLens.ArchitectureTests" />
+  </ItemGroup>
+
+</Project>

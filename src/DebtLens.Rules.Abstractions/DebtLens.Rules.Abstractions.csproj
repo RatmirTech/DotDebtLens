@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\DebtLens.Core\DebtLens.Core.csproj" />
+  </ItemGroup>
+
+</Project>

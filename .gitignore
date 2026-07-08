@@ -1,2 +1,14 @@
 #idea
 .idea/
+
+# .NET build outputs
+bin/
+obj/
+TestResults/
+
+# debtlens's own analysis output (dogfooding runs)
+.debtlens/
+
+.vs/
+*.user
+.DS_Store

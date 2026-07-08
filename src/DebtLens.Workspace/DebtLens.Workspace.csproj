@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DebtLens.Analysis.Tests" />
+    <InternalsVisibleTo Include="DebtLens.Integration.Tests" />
+    <InternalsVisibleTo Include="DebtLens.ArchitectureTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" Version="4.11.0" />
+    <PackageReference Include="Microsoft.Build.Locator" Version="1.7.8" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DebtLens.Core\DebtLens.Core.csproj" />
+  </ItemGroup>
+
+</Project>
