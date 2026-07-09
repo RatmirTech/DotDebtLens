@@ -33,10 +33,10 @@ public sealed class WorkspaceLoader
 
             var stopwatch = Stopwatch.StartNew();
             var kind = ProjectClassifier.Classify(project);
-            var (status, diagnostics) = await CompileAsync(project, cancellationToken).ConfigureAwait(false);
+            var (status, diagnostics, compilation) = await CompileAsync(project, cancellationToken).ConfigureAwait(false);
             stopwatch.Stop();
 
-            var info = new ProjectLoadInfo(project, kind, status, diagnostics, stopwatch.ElapsedMilliseconds);
+            var info = new ProjectLoadInfo(project, compilation, kind, status, diagnostics, stopwatch.ElapsedMilliseconds);
             loadInfos.Add(info);
             onProjectCompleted?.Invoke(new ProjectLoadProgressEvent(project.Name, status, stopwatch.Elapsed));
         }
@@ -45,13 +45,13 @@ public sealed class WorkspaceLoader
     }
     #pragma warning restore CA1822
 
-    private static async Task<(ProjectAnalysisStatus Status, IReadOnlyList<string> Diagnostics)> CompileAsync(
+    private static async Task<(ProjectAnalysisStatus Status, IReadOnlyList<string> Diagnostics, Compilation? Compilation)> CompileAsync(
         Project project, CancellationToken cancellationToken)
     {
         var compilation = await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
         if (compilation is null)
         {
-            return (ProjectAnalysisStatus.Degraded, ["Project does not support compilation (no compiler for its language)."]);
+            return (ProjectAnalysisStatus.Degraded, ["Project does not support compilation (no compiler for its language)."], null);
         }
 
         var errors = compilation.GetDiagnostics(cancellationToken)
@@ -60,7 +60,7 @@ public sealed class WorkspaceLoader
             .ToList();
 
         return errors.Count > 0
-            ? (ProjectAnalysisStatus.Degraded, errors)
-            : (ProjectAnalysisStatus.Loaded, []);
+            ? (ProjectAnalysisStatus.Degraded, errors, null)
+            : (ProjectAnalysisStatus.Loaded, [], compilation);
     }
 }

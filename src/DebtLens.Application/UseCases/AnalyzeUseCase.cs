@@ -1,13 +1,16 @@
+using DebtLens.Analysis.Walkers;
+using DebtLens.Core.Graph;
 using DebtLens.Core.Summary;
+using DebtLens.Formats.Clfg;
 using DebtLens.Formats.Summary;
 using DebtLens.Workspace;
 
 namespace DebtLens.Application.UseCases;
 
 /// <summary>
-/// Stage 1 scope: open the solution, classify and compile projects, report degraded status.
-/// Graph construction (walkers, CLFG writing) lands in stages 2-5; this use case only produces
-/// summary.json today.
+/// Stage 3 scope: open the solution, walk loaded projects (SymbolWalker/OperationWalker), write both
+/// summary.json and clfg.zip. Branches/entrypoints/packages stay empty until stages 4/5 land
+/// BranchExtractor/EntrypointDetector/PackageUsageMapper.
 /// </summary>
 public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
 {
@@ -82,7 +85,36 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
         Directory.CreateDirectory(request.OutputDirectory);
         await SummaryWriter.WriteAsync(Path.Combine(request.OutputDirectory, "summary.json"), summary, cancellationToken).ConfigureAwait(false);
 
+        var solutionDirectory = Path.GetDirectoryName(Path.GetFullPath(request.SolutionPath)) ?? Directory.GetCurrentDirectory();
+        var walkableProjects = loaded.Projects
+            .Where(p => p.Status == ProjectAnalysisStatus.Loaded && p.Compilation is not null)
+            .Where(p => request.IncludeTests || p.Kind != ProjectKind.Test)
+            .Select(p => (ProjectName: p.Project.Name, Compilation: p.Compilation!))
+            .ToList();
+
+        var graph = await GraphBuilder.BuildAsync(walkableProjects, solutionDirectory, cancellationToken).ConfigureAwait(false);
+
+        var manifestInput = new ClfgManifestInput(
+            ToolVersion.Current,
+            Path.GetFileName(request.SolutionPath),
+            request.Tfm ?? "auto",
+            summary.AnalyzedAt,
+            Commit: null,
+            isDegraded,
+            summary.DegradedProjects,
+            new ClfgOptions(request.IncludeTests, request.IncludeSnippets),
+            AggregateWarnings(warnings));
+
+        await ClfgWriter.WriteAsync(Path.Combine(request.OutputDirectory, "clfg.zip"), manifestInput, graph, cancellationToken).ConfigureAwait(false);
+
         var outcome = isDegraded ? AnalyzeOutcome.Degraded : AnalyzeOutcome.Success;
         return new AnalyzeResult(outcome, summary, ErrorMessage: null);
     }
+
+    private static List<ClfgWarningCount> AggregateWarnings(IReadOnlyList<AnalysisWarning> warnings) =>
+        warnings
+            .GroupBy(w => w.Code, StringComparer.Ordinal)
+            .Select(g => new ClfgWarningCount(g.Key, g.Count()))
+            .OrderBy(w => w.Code, StringComparer.Ordinal)
+            .ToList();
 }

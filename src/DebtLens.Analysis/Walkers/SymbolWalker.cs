@@ -1,0 +1,199 @@
+using DebtLens.Analysis.Metrics;
+using DebtLens.Analysis.SymbolIds;
+using DebtLens.Core.Graph;
+using CoreLocation = DebtLens.Core.Graph.Location;
+using Microsoft.CodeAnalysis;
+
+namespace DebtLens.Analysis.Walkers;
+
+/// <summary>
+/// Emits type/method/property/field nodes for one project's compilation (skill §Walkers). Only
+/// symbols with a source location are visited - metadata-only symbols (framework/NuGet types) never
+/// get a node of their own; edges may still point at their (unresolvable) IDs, which is fine, the
+/// format doesn't require every edge endpoint to have a matching node.
+/// </summary>
+public static class SymbolWalker
+{
+    public static IEnumerable<Node> Walk(Compilation compilation, string projectName, string solutionDirectory) =>
+        WalkSymbols(compilation, projectName, solutionDirectory).Select(x => x.Node);
+
+    /// <summary>
+    /// Exposes (Node, Symbol) pairs so GraphBuilder can drive OperationWalker over exactly the same
+    /// walkable-member set used to build nodes, instead of re-implementing the type/member enumeration
+    /// and risking the two falling out of sync.
+    /// </summary>
+    internal static IEnumerable<(Node Node, ISymbol Symbol)> WalkSymbols(Compilation compilation, string projectName, string solutionDirectory)
+    {
+        foreach (var type in EnumerateSourceTypes(compilation.Assembly.GlobalNamespace))
+        {
+            var typeId = SymbolIdGenerator.GetId(type);
+            if (typeId is null)
+            {
+                continue;
+            }
+
+            yield return (BuildNode(type, typeId, declaringType: null, projectName, compilation, solutionDirectory), type);
+
+            foreach (var member in type.GetMembers())
+            {
+                if (!IsWalkableMember(member))
+                {
+                    continue;
+                }
+
+                var memberId = SymbolIdGenerator.GetId(member);
+                if (memberId is null)
+                {
+                    continue;
+                }
+
+                yield return (BuildNode(member, memberId, typeId, projectName, compilation, solutionDirectory), member);
+            }
+        }
+    }
+
+    private static IEnumerable<INamedTypeSymbol> EnumerateSourceTypes(INamespaceSymbol ns)
+    {
+        foreach (var type in ns.GetTypeMembers())
+        {
+            if (HasSourceLocation(type))
+            {
+                yield return type;
+
+                foreach (var nested in EnumerateNestedTypes(type))
+                {
+                    yield return nested;
+                }
+            }
+        }
+
+        foreach (var childNamespace in ns.GetNamespaceMembers())
+        {
+            foreach (var type in EnumerateSourceTypes(childNamespace))
+            {
+                yield return type;
+            }
+        }
+    }
+
+    private static IEnumerable<INamedTypeSymbol> EnumerateNestedTypes(INamedTypeSymbol type)
+    {
+        foreach (var nested in type.GetTypeMembers())
+        {
+            if (HasSourceLocation(nested))
+            {
+                yield return nested;
+
+                foreach (var deeperNested in EnumerateNestedTypes(nested))
+                {
+                    yield return deeperNested;
+                }
+            }
+        }
+    }
+
+    private static bool IsWalkableMember(ISymbol member)
+    {
+        if (member.IsImplicitlyDeclared || !HasSourceLocation(member))
+        {
+            return false;
+        }
+
+        return member switch
+        {
+            IMethodSymbol method => method.MethodKind is MethodKind.Ordinary or MethodKind.Constructor
+                or MethodKind.PropertyGet or MethodKind.PropertySet,
+            IPropertySymbol => true,
+            IFieldSymbol => true,
+            _ => false,
+        };
+    }
+
+    private static bool HasSourceLocation(ISymbol symbol) => symbol.Locations.Any(l => l.IsInSource);
+
+    private static Node BuildNode(ISymbol symbol, string id, string? declaringType, string projectName, Compilation compilation, string solutionDirectory)
+    {
+        var kind = symbol switch
+        {
+            INamedTypeSymbol => NodeKind.Type,
+            IMethodSymbol => NodeKind.Method,
+            IPropertySymbol => NodeKind.Property,
+            IFieldSymbol => NodeKind.Field,
+            _ => throw new ArgumentOutOfRangeException(nameof(symbol), symbol, "Unsupported symbol kind for a CLFG node."),
+        };
+
+        var locations = symbol.Locations
+            .Where(l => l.IsInSource)
+            .Select(l => new CoreLocation(
+                RelativePath(l.SourceTree!.FilePath, solutionDirectory),
+                l.GetLineSpan().StartLinePosition.Line + 1))
+            .ToList();
+
+        var metrics = kind is NodeKind.Method or NodeKind.Property ? ComputeMetrics(symbol, compilation) : null;
+
+        return new Node(
+            id,
+            kind,
+            symbol.Name,
+            declaringType,
+            projectName,
+            locations,
+            [],
+            GetObsoleteInfo(symbol),
+            metrics,
+            MapAccessibility(symbol.DeclaredAccessibility),
+            Snippet: null);
+    }
+
+    private static NodeMetrics ComputeMetrics(ISymbol symbol, Compilation compilation)
+    {
+        var loc = symbol.DeclaringSyntaxReferences
+            .Select(r => r.GetSyntax())
+            .Select(syntax => syntax.SyntaxTree.GetLineSpan(syntax.Span))
+            .Sum(span => span.EndLinePosition.Line - span.StartLinePosition.Line + 1);
+
+        var cyclomatic = 1;
+        var operations = MemberBodyLocator.GetOperationRoots(symbol, compilation).ToList();
+        if (operations.Count > 0)
+        {
+            // Multiple roots (partial members, get+set) each start their own "1 path" baseline;
+            // fold them into one score by summing the branch contributions only, +1 overall baseline.
+            cyclomatic = 1 + operations.Sum(op => CyclomaticComplexityCounter.Count(op) - 1);
+        }
+
+        return new NodeMetrics(loc == 0 ? null : loc, cyclomatic);
+    }
+
+    private static ObsoleteInfo GetObsoleteInfo(ISymbol symbol)
+    {
+        var attribute = symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.Name == nameof(ObsoleteAttribute));
+        if (attribute is null)
+        {
+            return ObsoleteInfo.NotObsolete;
+        }
+
+        var args = attribute.ConstructorArguments;
+        var message = args.Length > 0 ? args[0].Value as string : null;
+        var isError = args.Length > 1 && args[1].Value is true;
+
+        return new ObsoleteInfo(IsObsolete: true, message, isError);
+    }
+
+    private static Core.Graph.Accessibility MapAccessibility(Microsoft.CodeAnalysis.Accessibility accessibility) => accessibility switch
+    {
+        Microsoft.CodeAnalysis.Accessibility.Public => Core.Graph.Accessibility.Public,
+        Microsoft.CodeAnalysis.Accessibility.Private => Core.Graph.Accessibility.Private,
+        // ProtectedOrInternal ("protected internal") folds into the broader Internal bucket;
+        // ProtectedAndInternal ("private protected") folds into the narrower Protected bucket.
+        // CLFG v1's accessibility is a fixed 4-value set (skill §3) with no room for C#'s two
+        // combined-access forms - this mapping isn't specified by any skill text; see
+        // docs/limitations.md for the human-review flag.
+        Microsoft.CodeAnalysis.Accessibility.Internal or Microsoft.CodeAnalysis.Accessibility.ProtectedOrInternal => Core.Graph.Accessibility.Internal,
+        Microsoft.CodeAnalysis.Accessibility.Protected or Microsoft.CodeAnalysis.Accessibility.ProtectedAndInternal => Core.Graph.Accessibility.Protected,
+        _ => Core.Graph.Accessibility.Private,
+    };
+
+    /// <summary>File paths are relative to the solution directory, '/' separator (skill §3).</summary>
+    internal static string RelativePath(string absolutePath, string solutionDirectory) =>
+        Path.GetRelativePath(solutionDirectory, absolutePath).Replace('\\', '/');
+}

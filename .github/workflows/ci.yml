@@ -35,18 +35,16 @@ jobs:
         # solutions - see tests/fixtures/Directory.Build.props). MSBuildWorkspace needs each
         # fixture's own project.assets.json to resolve references correctly; without this step,
         # AnalyzeDegradedTests intermittently misclassifies Healthy as degraded too.
-        run: dotnet restore tests/fixtures/Degraded/Degraded.sln
+        run: |
+          dotnet restore tests/fixtures/Degraded/Degraded.sln
+          dotnet restore tests/fixtures/BasicWebApi/BasicWebApi.sln
+          dotnet restore tests/fixtures/ObsoleteZoo/ObsoleteZoo.sln
 
       - name: Build (warnings as errors)
         run: dotnet build DebtLens.sln --no-restore --configuration Release
 
-      # Test projects run one at a time on purpose, not `dotnet test DebtLens.sln` in one call:
-      # WorkspaceLoader tests spin up MSBuildWorkspace, and running multiple test-project processes
-      # concurrently on constrained CI runners causes intermittent, environment-induced failures
-      # (System.CommandLine's ProcessTerminationTimeout signal handling observes spurious
-      # cancellation under process/resource pressure - confirmed by the same test being 100%
-      # reliable calling AnalyzeUseCase directly, and only flaking through the full CLI entrypoint
-      # when several dotnet processes compete for resources at once). Sequential invocation avoids it.
+      # Test projects run one at a time on purpose, not `dotnet test DebtLens.sln` in one call, to
+      # keep MSBuild/MSBuildWorkspace process load predictable on shared CI runners.
       - name: Test - DebtLens.Analysis.Tests
         run: dotnet test tests/DebtLens.Analysis.Tests --no-build --configuration Release --logger "trx" --results-directory TestResults
       - name: Test - DebtLens.ArchitectureTests
@@ -71,10 +69,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Stage golden-clfg artifact
         run: |
-          mkdir -p artifact/schema
+          mkdir -p artifact/schema artifact/fixtures
           cp docs/clfg-schema/*.schema.json artifact/schema/
           cp -r docs/clfg-schema/example artifact/schema/example
           cp tests/golden/basic-web-api.clfg.zip artifact/
+          cp tests/golden/fixtures/*.clfg.zip artifact/fixtures/
       - uses: actions/upload-artifact@v4
         with:
           name: golden-clfg

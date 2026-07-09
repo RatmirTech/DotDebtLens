@@ -4,8 +4,8 @@ namespace DebtLens.Cli.Commands;
 
 /// <summary>
 /// Stage 0 wires up the command surface (names, options, --help) with no analysis logic behind it.
-/// Handlers are filled in as later plan stages land the pipeline they front. `analyze` moved to its
-/// own AnalyzeCommand.cs once stage 1 gave it a real implementation.
+/// Handlers are filled in as later plan stages land the pipeline they front. `analyze` and
+/// `obsolete-report` moved to their own files once they got real implementations.
 /// </summary>
 internal static class CommandStubs
 {
@@ -43,40 +43,6 @@ internal static class CommandStubs
         command.SetAction(_ =>
         {
             Console.Error.WriteLine("dead-code: not implemented yet (plan stage 5).");
-            return Task.FromResult((int)ExitCode.AnalysisError);
-        });
-
-        return command;
-    }
-
-    public static Command BuildObsoleteReportCommand()
-    {
-        var inputOption = new Option<FileSystemInfo>("--input")
-        {
-            Description = "CLFG report directory or file (default: ./.debtlens/).",
-            DefaultValueFactory = _ => new DirectoryInfo("./.debtlens/"),
-        };
-        var groupByOption = new Option<string>("--group-by")
-        {
-            Description = "reason|project|namespace",
-            DefaultValueFactory = _ => "reason",
-        };
-        var formatOption = new Option<string>("--format")
-        {
-            Description = "table|json|md",
-            DefaultValueFactory = _ => "table",
-        };
-
-        var command = new Command("obsolete-report", "Inventory [Obsolete] symbols with reasons and remaining consumers.")
-        {
-            inputOption,
-            groupByOption,
-            formatOption,
-        };
-
-        command.SetAction(_ =>
-        {
-            Console.Error.WriteLine("obsolete-report: not implemented yet (plan stage 3).");
             return Task.FromResult((int)ExitCode.AnalysisError);
         });
 

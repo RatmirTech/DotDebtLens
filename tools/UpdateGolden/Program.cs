@@ -1,6 +1,8 @@
 using System.IO.Compression;
+using DebtLens.Application.UseCases;
 using DebtLens.Core.Graph;
 using DebtLens.Formats.Clfg;
+using DebtLens.Workspace;
 
 // Regenerates the golden CLFG artifact and the annotated JSON Schema example. Run consciously via
 // tools/update-golden.sh, never automatically - the skill (§10) requires a human to review the diff
@@ -54,7 +56,37 @@ using (var archive = ZipFile.OpenRead(goldenPath))
 }
 
 Console.WriteLine($"wrote annotated example to {exampleDir}");
+
+// Fixture-derived goldens (plan stage 3): a real analyze run through AnalyzeUseCase, not a hand-built
+// graph. Kept in a separate tests/golden/fixtures/ subdirectory so they're never confused with the
+// hand-built sample above.
+await RegenerateFixtureGoldenAsync(repoRoot, "BasicWebApi", Path.Combine("BasicWebApi", "BasicWebApi.sln"));
+await RegenerateFixtureGoldenAsync(repoRoot, "ObsoleteZoo", Path.Combine("ObsoleteZoo", "ObsoleteZoo.sln"));
+
 return;
+
+static async Task RegenerateFixtureGoldenAsync(string repoRoot, string fixtureName, string relativeSlnPath)
+{
+    var solutionPath = Path.Combine(repoRoot, "tests", "fixtures", relativeSlnPath);
+    var tempOutput = Path.Combine(Path.GetTempPath(), $"debtlens-golden-{fixtureName}-{Guid.NewGuid():N}");
+
+    var useCase = new AnalyzeUseCase(new WorkspaceLoader());
+    var request = new AnalyzeRequest(solutionPath, tempOutput, Tfm: null, IncludeTests: true, ExcludeGlobs: [], IncludeSnippets: false);
+    var result = await useCase.ExecuteAsync(request, NullAnalysisProgress.Instance, CancellationToken.None);
+
+    if (result.Outcome != AnalyzeOutcome.Success)
+    {
+        throw new InvalidOperationException($"{fixtureName}: expected AnalyzeOutcome.Success, got {result.Outcome} ({result.ErrorMessage}).");
+    }
+
+    var fixtureGoldenDir = Path.Combine(repoRoot, "tests", "golden", "fixtures");
+    Directory.CreateDirectory(fixtureGoldenDir);
+    var destination = Path.Combine(fixtureGoldenDir, $"{fixtureName}.clfg.zip");
+    File.Copy(Path.Combine(tempOutput, "clfg.zip"), destination, overwrite: true);
+    Directory.Delete(tempOutput, recursive: true);
+
+    Console.WriteLine($"wrote {destination}");
+}
 
 static string FindRepoRoot()
 {
