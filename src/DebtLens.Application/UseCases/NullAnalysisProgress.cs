@@ -15,4 +15,8 @@ public sealed class NullAnalysisProgress : IAnalysisProgress
     public void OnWarning(string code, string message)
     {
     }
+
+    public void OnCacheSummary(int hitCount, int totalProjectCount)
+    {
+    }
 }

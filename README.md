@@ -1,7 +1,66 @@
-# DebtLens — пакет разработки MVP
+# DebtLens
 
-Этот пакет — полный комплект для запуска разработки платформы DebtLens силами ИИ-агентов и людей:
-планы разработки по шагам, скиллы (рабочие инструкции для агентов), документация проекта и готовые промпты.
+Статический анализ технического долга для .NET 8+ solution: недостижимый код с уверенностью,
+инвентаризация `[Obsolete]`, и цепочки выполнения от любого endpoint'а до листьев — одной командой,
+без сборки бэкенда и без отправки кода куда-либо (офлайн, read-only).
+
+## Быстрый старт
+
+```bash
+# 1. Установить как dotnet tool (см. "Установка" ниже, если ещё не опубликован на NuGet)
+dotnet tool install --global DebtLens
+
+# 2. Проанализировать своё solution — создаст ./.debtlens/{clfg.zip, findings.sarif, summary.json}
+debtlens analyze YourSolution.sln
+
+# 3. Посмотреть цепочку выполнения от конкретного endpoint'а в виде mermaid-диаграммы
+debtlens flow --entry "GET /api/orders/{id}" --format mermaid
+```
+
+Дальше:
+
+```bash
+debtlens dead-code                 # недостижимый код: confidence high/medium/low, причины "почему жив"
+debtlens obsolete-report           # инвентаризация [Obsolete] с потребителями
+debtlens analyze --help            # полный список опций каждой команды: --help на любой команде
+```
+
+### Установка из исходников (пока нет публикации на NuGet)
+
+```bash
+git clone https://github.com/RatmirTech/DotDebtLens.git
+cd DotDebtLens
+dotnet pack src/DebtLens.Cli -c Release -o ./nupkg
+dotnet tool install --global --add-source ./nupkg DebtLens
+```
+
+(Версия пакета вычисляется MinVer из git-тега: на коммите с тегом `v0.1.0` получится `0.1.0`; без
+тега — предрелизная версия вида `0.0.0-alpha.0.N+<sha>`, `dotnet tool install` подхватит её сама.
+Чтобы явно задать версию для теста, добавьте к `pack` флаг `-p:MinVerVersionOverride=0.1.0` и к
+`install` — `--version 0.1.0`.)
+
+Если `debtlens` не находится после установки — добавьте `~/.dotnet/tools` в `PATH` (однократно,
+обычно уже делает сам `dotnet tool install`, подсказывая нужную строку).
+
+### Требования
+
+.NET 8 SDK для сборки/установки самого `debtlens`; анализируемое solution — .NET 8+ (см.
+`docs/limitations.md` по частичной поддержке multi-targeting).
+
+### Известные ограничения
+
+Полный честный список — `docs/limitations.md`. Коротко: Scrutor/Autofac DI-регистрации,
+рефлексия за пределами `typeof`/`nameof`, `dynamic`, source generators (частично), VB.NET —
+не поддерживаются в MVP; такие места дают более широкий (`dispatch:any`) или менее точный граф,
+никогда не приводят к тихому пропуску без warning'а (`DLW0NN`, см. `docs/warnings.md`).
+
+---
+
+# Пакет разработки MVP (контекст для агентов)
+
+Ниже — контекст, в котором строился этот репозиторий: планы разработки по шагам, скиллы (рабочие
+инструкции для агентов), документация проекта и готовые промпты. Актуален для тех, кто продолжает
+или ревьюит разработку самого CLI, не для конечного пользователя `debtlens`.
 
 ```
 debtlens-mvp-package/

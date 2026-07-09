@@ -12,4 +12,6 @@ public interface IAnalysisProgress
     void OnProjectCompleted(string projectName, string statusLabel, TimeSpan elapsed);
 
     void OnWarning(string code, string message);
+
+    void OnCacheSummary(int hitCount, int totalProjectCount);
 }

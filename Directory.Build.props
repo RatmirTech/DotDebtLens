@@ -14,7 +14,20 @@
     <IsPackable>false</IsPackable>
     <RootNamespace>$(MSBuildProjectName)</RootNamespace>
     <NoWarn>$(NoWarn)</NoWarn>
+    <!-- skill §Release: "версия из git-тега (MinVer)". Tags are "v0.1.0" etc; MinVer walks `git describe`
+         to compute Version/PackageVersion/InformationalVersion for every project in the repo, so
+         ToolVersion.Current (which reads AssemblyInformationalVersionAttribute off DebtLens.Application)
+         and the Cli's packed nupkg version always agree. On a commit with no reachable tag, MinVer
+         falls back to "0.0.0-alpha.0.<height>+<sha>" - never a hard failure. -->
+    <MinVerTagPrefix>v</MinVerTagPrefix>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MinVer" Version="7.0.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
 
   <!-- Test projects: relax a few analyzer rules that add noise without value in xunit fixtures.
        CA1707 (no underscores) is disabled here only: xUnit's Method_Scenario_Result convention is

@@ -1,3 +1,4 @@
+using DebtLens.Analysis.Filtering;
 using DebtLens.Analysis.Metrics;
 using DebtLens.Analysis.SymbolIds;
 using DebtLens.Core.Graph;
@@ -15,28 +16,36 @@ namespace DebtLens.Analysis.Walkers;
 public static class SymbolWalker
 {
     public static IEnumerable<Node> Walk(Compilation compilation, string projectName, string solutionDirectory) =>
-        WalkSymbols(compilation, projectName, solutionDirectory).Select(x => x.Node);
+        WalkSymbols(compilation, projectName, solutionDirectory, [], includeSnippets: false).Select(x => x.Node);
 
     /// <summary>
     /// Exposes (Node, Symbol) pairs so GraphBuilder can drive OperationWalker over exactly the same
     /// walkable-member set used to build nodes, instead of re-implementing the type/member enumeration
-    /// and risking the two falling out of sync.
+    /// and risking the two falling out of sync. `excludeGlobs` (mvp-cli.md §2.3 `--exclude`) drops a
+    /// type/member whose every source location matches at least one glob - a partial type with only
+    /// some of its files excluded keeps the type node (conservative: don't lose real code).
     /// </summary>
-    internal static IEnumerable<(Node Node, ISymbol Symbol)> WalkSymbols(Compilation compilation, string projectName, string solutionDirectory)
+    internal static IEnumerable<(Node Node, ISymbol Symbol)> WalkSymbols(
+        Compilation compilation, string projectName, string solutionDirectory, IReadOnlyList<string> excludeGlobs, bool includeSnippets)
     {
         foreach (var type in EnumerateSourceTypes(compilation.Assembly.GlobalNamespace))
         {
+            if (IsExcluded(type, solutionDirectory, excludeGlobs))
+            {
+                continue;
+            }
+
             var typeId = SymbolIdGenerator.GetId(type);
             if (typeId is null)
             {
                 continue;
             }
 
-            yield return (BuildNode(type, typeId, declaringType: null, projectName, compilation, solutionDirectory), type);
+            yield return (BuildNode(type, typeId, declaringType: null, projectName, compilation, solutionDirectory, includeSnippets), type);
 
             foreach (var member in type.GetMembers())
             {
-                if (!IsWalkableMember(member))
+                if (!IsWalkableMember(member) || IsExcluded(member, solutionDirectory, excludeGlobs))
                 {
                     continue;
                 }
@@ -47,9 +56,21 @@ public static class SymbolWalker
                     continue;
                 }
 
-                yield return (BuildNode(member, memberId, typeId, projectName, compilation, solutionDirectory), member);
+                yield return (BuildNode(member, memberId, typeId, projectName, compilation, solutionDirectory, includeSnippets), member);
             }
         }
+    }
+
+    private static bool IsExcluded(ISymbol symbol, string solutionDirectory, IReadOnlyList<string> excludeGlobs)
+    {
+        if (excludeGlobs.Count == 0)
+        {
+            return false;
+        }
+
+        var sourceLocations = symbol.Locations.Where(l => l.IsInSource).ToList();
+        return sourceLocations.Count > 0 &&
+            sourceLocations.All(l => GlobMatcher.IsMatch(RelativePath(l.SourceTree!.FilePath, solutionDirectory), excludeGlobs));
     }
 
     private static IEnumerable<INamedTypeSymbol> EnumerateSourceTypes(INamespaceSymbol ns)
@@ -111,7 +132,7 @@ public static class SymbolWalker
 
     private static bool HasSourceLocation(ISymbol symbol) => symbol.Locations.Any(l => l.IsInSource);
 
-    private static Node BuildNode(ISymbol symbol, string id, string? declaringType, string projectName, Compilation compilation, string solutionDirectory)
+    private static Node BuildNode(ISymbol symbol, string id, string? declaringType, string projectName, Compilation compilation, string solutionDirectory, bool includeSnippets)
     {
         var kind = symbol switch
         {
@@ -142,7 +163,30 @@ public static class SymbolWalker
             GetObsoleteInfo(symbol),
             metrics,
             MapAccessibility(symbol.DeclaredAccessibility),
-            Snippet: null);
+            includeSnippets ? BuildSnippet(symbol) : null);
+    }
+
+    /// <summary>mvp-cli.md §2.3 `--snippets`: ±5 lines around the primary declaration, off by default for privacy (source code never leaves the machine unless explicitly opted in).</summary>
+    private static string? BuildSnippet(ISymbol symbol)
+    {
+        var location = symbol.Locations.FirstOrDefault(l => l.IsInSource);
+        if (location is null)
+        {
+            return null;
+        }
+
+        var sourceText = location.SourceTree!.GetText();
+        var lineSpan = location.GetLineSpan();
+        var startLine = Math.Max(0, lineSpan.StartLinePosition.Line - 5);
+        var endLine = Math.Min(sourceText.Lines.Count - 1, lineSpan.EndLinePosition.Line + 5);
+
+        var lines = new List<string>();
+        for (var i = startLine; i <= endLine; i++)
+        {
+            lines.Add(sourceText.Lines[i].ToString());
+        }
+
+        return string.Join('\n', lines);
     }
 
     private static readonly string[] FrameworkKeepInterfaces =
