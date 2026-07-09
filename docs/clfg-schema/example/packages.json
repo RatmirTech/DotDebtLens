@@ -1,0 +1,11 @@
+[
+  {
+    "id": "Microsoft.EntityFrameworkCore",
+    "version": "8.0.0",
+    "transitive": false,
+    "projects": [
+      "Shop.Core"
+    ],
+    "usageCount": 3
+  }
+]

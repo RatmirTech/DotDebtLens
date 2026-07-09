@@ -1,0 +1,69 @@
+[
+  {
+    "from": "M:Shop.Api.OrdersController.GetById(System.Guid)",
+    "to": "M:Shop.Core.IOrderService.Get(System.Guid)",
+    "kind": "calls",
+    "site": {
+      "file": "Controllers/OrdersController.cs",
+      "line": 47
+    },
+    "conditions": [
+      {
+        "branchId": "B:M:Shop.Api.OrdersController.GetById(System.Guid)#1",
+        "outcome": "true"
+      }
+    ],
+    "viaDi": null,
+    "tags": []
+  },
+  {
+    "from": "M:Shop.Core.IOrderRepository.Get(System.Guid)",
+    "to": "M:Shop.Core.OrderRepository.Get(System.Guid)",
+    "kind": "calls",
+    "site": null,
+    "conditions": [],
+    "viaDi": {
+      "registration": "AddScoped<IOrderRepository, OrderRepository>",
+      "site": {
+        "file": "Program.cs",
+        "line": 32
+      },
+      "lifetime": "Scoped",
+      "conditional": false,
+      "condition": null,
+      "alternatives": []
+    },
+    "tags": []
+  },
+  {
+    "from": "M:Shop.Core.IOrderService.Get(System.Guid)",
+    "to": "M:Shop.Core.OrderService.Get(System.Guid)",
+    "kind": "calls",
+    "site": null,
+    "conditions": [],
+    "viaDi": {
+      "registration": "AddScoped<IOrderService, OrderService>",
+      "site": {
+        "file": "Program.cs",
+        "line": 31
+      },
+      "lifetime": "Scoped",
+      "conditional": false,
+      "condition": null,
+      "alternatives": []
+    },
+    "tags": []
+  },
+  {
+    "from": "M:Shop.Core.OrderService.Get(System.Guid)",
+    "to": "M:Shop.Core.IOrderRepository.Get(System.Guid)",
+    "kind": "calls",
+    "site": {
+      "file": "OrderService.cs",
+      "line": 24
+    },
+    "conditions": [],
+    "viaDi": null,
+    "tags": []
+  }
+]

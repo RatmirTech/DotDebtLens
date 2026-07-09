@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DebtLens.Core\DebtLens.Core.csproj" />
+    <ProjectReference Include="..\..\src\DebtLens.Formats\DebtLens.Formats.csproj" />
+    <ProjectReference Include="..\..\src\DebtLens.Application\DebtLens.Application.csproj" />
+    <ProjectReference Include="..\..\src\DebtLens.Workspace\DebtLens.Workspace.csproj" />
+  </ItemGroup>
+
+</Project>

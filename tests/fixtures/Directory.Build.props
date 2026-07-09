@@ -1,0 +1,7 @@
+<Project>
+  <!--
+    Fixtures simulate arbitrary real-world user solutions that debtlens analyzes - they must NOT
+    inherit debtlens's own strict tool settings (TreatWarningsAsErrors, NetAnalyzers, etc). Presence
+    of this file stops MSBuild's directory walk, so the repo-root Directory.Build.props does not apply.
+  -->
+</Project>

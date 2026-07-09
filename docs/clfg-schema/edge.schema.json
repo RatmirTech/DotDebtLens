@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://debtlens.dev/schema/clfg/v1/edge.schema.json",
+  "title": "CLFG v1 Edge",
+  "type": "object",
+  "required": ["from", "to", "kind", "site", "conditions", "viaDi", "tags"],
+  "additionalProperties": true,
+  "properties": {
+    "from": { "type": "string" },
+    "to": { "type": "string" },
+    "kind": {
+      "type": "string",
+      "enum": ["calls", "reads", "writes", "references", "implements", "inherits", "overrides", "injects", "registers", "tests", "usesPackage", "configures"]
+    },
+    "site": {
+      "type": ["object", "null"],
+      "properties": {
+        "file": { "type": "string" },
+        "line": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "conditions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["branchId", "outcome"],
+        "properties": {
+          "branchId": { "type": "string" },
+          "outcome": { "type": "string" }
+        }
+      }
+    },
+    "viaDi": {
+      "type": ["object", "null"],
+      "required": ["registration", "site", "lifetime", "conditional", "condition", "alternatives"],
+      "properties": {
+        "registration": { "type": "string" },
+        "site": {
+          "type": ["object", "null"],
+          "properties": {
+            "file": { "type": "string" },
+            "line": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "lifetime": { "type": "string" },
+        "conditional": { "type": "boolean" },
+        "condition": { "type": ["string", "null"] },
+        "alternatives": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "tags": { "type": "array", "items": { "type": "string" } }
+  }
+}

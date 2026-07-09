@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://debtlens.dev/schema/clfg/v1/package.schema.json",
+  "title": "CLFG v1 PackageRef",
+  "type": "object",
+  "required": ["id", "version", "transitive", "projects", "usageCount"],
+  "additionalProperties": true,
+  "properties": {
+    "id": { "type": "string" },
+    "version": { "type": "string" },
+    "transitive": { "type": "boolean" },
+    "projects": { "type": "array", "items": { "type": "string" } },
+    "usageCount": { "type": "integer", "minimum": 0 }
+  }
+}

@@ -1,0 +1,16 @@
+[
+  {
+    "id": "B:M:Shop.Api.OrdersController.GetById(System.Guid)#1",
+    "method": "M:Shop.Api.OrdersController.GetById(System.Guid)",
+    "kind": "if",
+    "expr": "id != Guid.Empty",
+    "location": {
+      "file": "Controllers/OrdersController.cs",
+      "line": 45
+    },
+    "outcomes": [
+      "true",
+      "false"
+    ]
+  }
+]

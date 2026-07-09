@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://debtlens.dev/schema/clfg/v1/branch.schema.json",
+  "title": "CLFG v1 Branch",
+  "type": "object",
+  "required": ["id", "method", "kind", "expr", "location", "outcomes"],
+  "additionalProperties": true,
+  "properties": {
+    "id": { "type": "string" },
+    "method": { "type": "string" },
+    "kind": { "type": "string", "enum": ["if", "switch", "ternary", "pattern", "try"] },
+    "expr": { "type": "string", "maxLength": 200 },
+    "location": {
+      "type": "object",
+      "required": ["file", "line"],
+      "properties": {
+        "file": { "type": "string" },
+        "line": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "outcomes": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+  }
+}

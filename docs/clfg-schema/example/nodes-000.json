@@ -1,0 +1,130 @@
+[
+  {
+    "id": "M:Shop.Api.OrdersController.GetById(System.Guid)",
+    "kind": "method",
+    "name": "GetById",
+    "declaringType": "T:Shop.Api.OrdersController",
+    "project": "Shop.Api",
+    "locations": [
+      {
+        "file": "Controllers/OrdersController.cs",
+        "line": 42
+      }
+    ],
+    "tags": [
+      "entrypoint:http",
+      "http:GET /api/orders/{id}"
+    ],
+    "obsolete": {
+      "isObsolete": false,
+      "message": null,
+      "isError": null
+    },
+    "metrics": {
+      "loc": 18,
+      "cyclomatic": 4
+    },
+    "accessibility": "public",
+    "snippet": null
+  },
+  {
+    "id": "M:Shop.Core.IOrderRepository.Get(System.Guid)",
+    "kind": "method",
+    "name": "Get",
+    "declaringType": "T:Shop.Core.IOrderRepository",
+    "project": "Shop.Core",
+    "locations": [
+      {
+        "file": "IOrderRepository.cs",
+        "line": 8
+      }
+    ],
+    "tags": [],
+    "obsolete": {
+      "isObsolete": false,
+      "message": null,
+      "isError": null
+    },
+    "metrics": {
+      "loc": 18,
+      "cyclomatic": 4
+    },
+    "accessibility": "public",
+    "snippet": null
+  },
+  {
+    "id": "M:Shop.Core.IOrderService.Get(System.Guid)",
+    "kind": "method",
+    "name": "Get",
+    "declaringType": "T:Shop.Core.IOrderService",
+    "project": "Shop.Core",
+    "locations": [
+      {
+        "file": "IOrderService.cs",
+        "line": 10
+      }
+    ],
+    "tags": [],
+    "obsolete": {
+      "isObsolete": false,
+      "message": null,
+      "isError": null
+    },
+    "metrics": {
+      "loc": 18,
+      "cyclomatic": 4
+    },
+    "accessibility": "public",
+    "snippet": null
+  },
+  {
+    "id": "M:Shop.Core.OrderRepository.Get(System.Guid)",
+    "kind": "method",
+    "name": "Get",
+    "declaringType": "T:Shop.Core.OrderRepository",
+    "project": "Shop.Core",
+    "locations": [
+      {
+        "file": "OrderRepository.cs",
+        "line": 15
+      }
+    ],
+    "tags": [],
+    "obsolete": {
+      "isObsolete": false,
+      "message": null,
+      "isError": null
+    },
+    "metrics": {
+      "loc": 18,
+      "cyclomatic": 4
+    },
+    "accessibility": "public",
+    "snippet": null
+  },
+  {
+    "id": "M:Shop.Core.OrderService.Get(System.Guid)",
+    "kind": "method",
+    "name": "Get",
+    "declaringType": "T:Shop.Core.OrderService",
+    "project": "Shop.Core",
+    "locations": [
+      {
+        "file": "OrderService.cs",
+        "line": 22
+      }
+    ],
+    "tags": [],
+    "obsolete": {
+      "isObsolete": false,
+      "message": null,
+      "isError": null
+    },
+    "metrics": {
+      "loc": 18,
+      "cyclomatic": 4
+    },
+    "accessibility": "public",
+    "snippet": null
+  }
+]

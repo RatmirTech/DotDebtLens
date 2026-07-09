@@ -1,0 +1,236 @@
+using DebtLens.Analysis.Di;
+using DebtLens.Analysis.Entrypoints;
+using DebtLens.Analysis.KeepHeuristics;
+using DebtLens.Analysis.Walkers;
+using DebtLens.Core.Graph;
+using DebtLens.Core.Summary;
+using DebtLens.Formats.Clfg;
+using DebtLens.Formats.Sarif;
+using DebtLens.Formats.Summary;
+using DebtLens.Reachability;
+using DebtLens.Workspace;
+
+namespace DebtLens.Application.UseCases;
+
+/// <summary>
+/// Open the solution, walk loaded projects (SymbolWalker/OperationWalker/BranchExtractor), resolve DI
+/// registrations and interface dispatch (DiResolver/InterfaceDispatchLinker), detect entrypoints and
+/// keep-heuristics (EntrypointDetector/KeepHeuristicScanner), compute reachability, and write
+/// summary.json + clfg.zip + findings.sarif (mvp-cli.md §2.4). PackageUsageMapper (packages.json) is
+/// not scheduled to any stage of the plan - packages.json stays an empty valid array (see
+/// docs/limitations.md).
+/// </summary>
+public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
+{
+    public async Task<AnalyzeResult> ExecuteAsync(AnalyzeRequest request, IAnalysisProgress progress, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(request.SolutionPath))
+        {
+            return new AnalyzeResult(AnalyzeOutcome.Failed, Summary: null, $"Solution file not found: {request.SolutionPath}");
+        }
+
+        LoadedWorkspace loaded;
+        try
+        {
+            loaded = await workspaceLoader.LoadAsync(
+                request.SolutionPath,
+                request.Tfm,
+                onProjectCompleted: e => progress.OnProjectCompleted(e.ProjectName, e.Status.ToString(), e.Elapsed),
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return new AnalyzeResult(AnalyzeOutcome.Failed, Summary: null, $"Failed to open solution: {ex.Message}");
+        }
+
+        var warnings = new List<AnalysisWarning>();
+
+        foreach (var excluded in loaded.ExcludedProjects)
+        {
+            var warning = new AnalysisWarning("DLW003", $"{excluded.ProjectGroupName}: {excluded.Detail}");
+            warnings.Add(warning);
+            progress.OnWarning(warning.Code, warning.Message);
+        }
+
+        foreach (var diagnostic in loaded.WorkspaceDiagnostics)
+        {
+            var warning = new AnalysisWarning("DLW004", diagnostic);
+            warnings.Add(warning);
+            progress.OnWarning(warning.Code, warning.Message);
+        }
+
+        var degradedProjects = loaded.Projects
+            .Where(p => p.Status == ProjectAnalysisStatus.Degraded)
+            .ToList();
+
+        foreach (var degraded in degradedProjects)
+        {
+            var warning = new AnalysisWarning("DLW002", $"{degraded.Project.Name}: {degraded.Diagnostics.Count} compilation error(s)");
+            warnings.Add(warning);
+            progress.OnWarning(warning.Code, warning.Message);
+        }
+
+        var projectSummaries = loaded.Projects
+            .Select(p => new ProjectSummary(p.Project.Name, p.Project.FilePath, p.Kind, p.Status, p.ElapsedMilliseconds, p.Diagnostics))
+            .OrderBy(p => p.Name, StringComparer.Ordinal)
+            .ToList();
+
+        var isDegraded = degradedProjects.Count > 0;
+
+        var summary = new AnalysisSummary(
+            Path.GetFileName(request.SolutionPath),
+            ToolVersion.Current,
+            DateTimeOffset.UtcNow,
+            isDegraded,
+            degradedProjects.Select(p => p.Project.Name).OrderBy(n => n, StringComparer.Ordinal).ToList(),
+            projectSummaries,
+            warnings);
+
+        Directory.CreateDirectory(request.OutputDirectory);
+        await SummaryWriter.WriteAsync(Path.Combine(request.OutputDirectory, "summary.json"), summary, cancellationToken).ConfigureAwait(false);
+
+        var solutionDirectory = Path.GetDirectoryName(Path.GetFullPath(request.SolutionPath)) ?? Directory.GetCurrentDirectory();
+        var walkableProjects = loaded.Projects
+            .Where(p => p.Status == ProjectAnalysisStatus.Loaded && p.Compilation is not null)
+            .Where(p => request.IncludeTests || p.Kind != ProjectKind.Test)
+            .Select(p => (ProjectName: p.Project.Name, Compilation: p.Compilation!))
+            .ToList();
+
+        var raw = await GraphBuilder.BuildAsync(walkableProjects, solutionDirectory, cancellationToken).ConfigureAwait(false);
+
+        var diResult = DiResolver.Build(walkableProjects, solutionDirectory);
+        foreach (var diWarning in diResult.Warnings)
+        {
+            warnings.Add(diWarning);
+            progress.OnWarning(diWarning.Code, diWarning.Message);
+        }
+
+        var kindByProject = loaded.Projects.ToDictionary(p => p.Project.Name, p => p.Kind, StringComparer.Ordinal);
+        var entrypointResult = EntrypointDetector.Detect(
+            walkableProjects.Select(p => (p.ProjectName, p.Compilation, kindByProject[p.ProjectName])).ToList(),
+            solutionDirectory);
+        foreach (var entrypointWarning in entrypointResult.Warnings)
+        {
+            warnings.Add(entrypointWarning);
+            progress.OnWarning(entrypointWarning.Code, entrypointWarning.Message);
+        }
+
+        var typeofNameofIds = KeepHeuristicScanner.ScanTypeofAndNameofReferences(walkableProjects);
+
+        var linkedEdges = await InterfaceDispatchLinker.LinkAsync(
+            loaded.Solution,
+            raw.Edges,
+            diResult.Table,
+            raw.InterfaceOrAbstractMethodIds,
+            walkableProjects.Select(p => p.Compilation).ToList(),
+            cancellationToken).ConfigureAwait(false);
+
+        var mergedNodes = MergeNodeTags(
+            [.. raw.Nodes, .. diResult.StubNodes, .. entrypointResult.ExtraNodes],
+            entrypointResult.NodeTagsToAdd,
+            typeofNameofIds,
+            diResult.RegisteredImplementationTypeIds);
+
+        var graph = new ClfgGraph(
+            mergedNodes,
+            [.. raw.Edges, .. linkedEdges, .. entrypointResult.ExtraEdges],
+            raw.Branches,
+            entrypointResult.Entrypoints,
+            []);
+
+        var manifestInput = new ClfgManifestInput(
+            ToolVersion.Current,
+            Path.GetFileName(request.SolutionPath),
+            request.Tfm ?? "auto",
+            summary.AnalyzedAt,
+            Commit: null,
+            isDegraded,
+            summary.DegradedProjects,
+            new ClfgOptions(request.IncludeTests, request.IncludeSnippets),
+            AggregateWarnings(warnings));
+
+        await ClfgWriter.WriteAsync(Path.Combine(request.OutputDirectory, "clfg.zip"), manifestInput, graph, cancellationToken).ConfigureAwait(false);
+        await WriteFindingsAsync(Path.Combine(request.OutputDirectory, "findings.sarif"), graph, cancellationToken).ConfigureAwait(false);
+
+        var outcome = isDegraded ? AnalyzeOutcome.Degraded : AnalyzeOutcome.Success;
+        return new AnalyzeResult(outcome, summary, ErrorMessage: null);
+    }
+
+    private static List<Node> MergeNodeTags(
+        IReadOnlyList<Node> nodes,
+        IReadOnlyDictionary<string, List<string>> entrypointTags,
+        IReadOnlySet<string> typeofNameofIds,
+        IReadOnlySet<string> diRegisteredTypeIds)
+    {
+        var result = new List<Node>(nodes.Count);
+        foreach (var node in nodes)
+        {
+            List<string>? extraTags = null;
+            void Add(string tag) => (extraTags ??= []).Add(tag);
+
+            if (entrypointTags.TryGetValue(node.Id, out var tags))
+            {
+                foreach (var tag in tags)
+                {
+                    Add(tag);
+                }
+            }
+
+            if (typeofNameofIds.Contains(node.Id))
+            {
+                Add("keptBy:nameof");
+            }
+
+            if (diRegisteredTypeIds.Contains(node.Id))
+            {
+                Add("keptBy:di");
+            }
+
+            if (extraTags is null)
+            {
+                result.Add(node);
+                continue;
+            }
+
+            result.Add(node with { Tags = node.Tags.Concat(extraTags).Distinct(StringComparer.Ordinal).ToList() });
+        }
+
+        return result;
+    }
+
+    /// <summary>Skill §7: DL0001 DeadCode / DL0002 ReachableOnlyFromTests / DL0003 ObsoleteWithConsumers, all computed with `--roots auto` (the default root selection).</summary>
+    private static async Task WriteFindingsAsync(string path, ClfgGraph graph, CancellationToken cancellationToken)
+    {
+        var reachability = ReachabilityEngine.Compute(graph, "auto");
+
+        var consumersByNodeId = graph.Edges
+            .GroupBy(e => e.To, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(e => e.From).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToList());
+
+        var deadCodeEntries = reachability.DeadCode
+            .Select(f => new SarifDeadCodeEntry(
+                f.Node,
+                f.Confidence.ToString().ToUpperInvariant() switch { "HIGH" => "high", "MEDIUM" => "medium", _ => "low" },
+                f.Node.Tags.Where(t => t.StartsWith("keptBy:", StringComparison.Ordinal)).ToList()))
+            .ToList();
+
+        var obsoleteWithConsumers = graph.Nodes
+            .Where(n => n.Obsolete.IsObsolete && consumersByNodeId.ContainsKey(n.Id))
+            .Select(n => new SarifObsoleteEntry(n, consumersByNodeId[n.Id]))
+            .ToList();
+
+        await SarifWriter.WriteAsync(path, ToolVersion.Current, deadCodeEntries, reachability.ReachableOnlyFromTests, obsoleteWithConsumers, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private static List<ClfgWarningCount> AggregateWarnings(IReadOnlyList<AnalysisWarning> warnings) =>
+        warnings
+            .GroupBy(w => w.Code, StringComparer.Ordinal)
+            .Select(g => new ClfgWarningCount(g.Key, g.Count()))
+            .OrderBy(w => w.Code, StringComparer.Ordinal)
+            .ToList();
+}

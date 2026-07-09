@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://debtlens.dev/schema/clfg/v1/node.schema.json",
+  "title": "CLFG v1 Node",
+  "type": "object",
+  "required": ["id", "kind", "name", "declaringType", "project", "locations", "tags", "obsolete", "metrics", "accessibility", "snippet"],
+  "additionalProperties": true,
+  "properties": {
+    "id": { "type": "string" },
+    "kind": {
+      "type": "string",
+      "description": "Closed list in v1. Unknown values must be rendered generically by readers (skill §8), not rejected - so this is intentionally not an enum in the schema.",
+      "enum": ["project", "namespace", "type", "method", "property", "field", "endpoint", "package"]
+    },
+    "name": { "type": "string" },
+    "declaringType": { "type": ["string", "null"] },
+    "project": { "type": ["string", "null"] },
+    "locations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["file", "line"],
+        "properties": {
+          "file": { "type": "string" },
+          "line": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "obsolete": {
+      "type": "object",
+      "required": ["isObsolete"],
+      "properties": {
+        "isObsolete": { "type": "boolean" },
+        "message": { "type": ["string", "null"] },
+        "isError": { "type": ["boolean", "null"] }
+      }
+    },
+    "metrics": {
+      "type": ["object", "null"],
+      "properties": {
+        "loc": { "type": ["integer", "null"] },
+        "cyclomatic": { "type": ["integer", "null"] }
+      }
+    },
+    "accessibility": { "type": "string", "enum": ["public", "internal", "protected", "private"] },
+    "snippet": { "type": ["string", "null"] }
+  }
+}

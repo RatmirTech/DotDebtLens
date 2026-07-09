@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://debtlens.dev/schema/clfg/v1/entrypoint.schema.json",
+  "title": "CLFG v1 Entrypoint",
+  "type": "object",
+  "required": ["node", "kind", "route"],
+  "additionalProperties": true,
+  "properties": {
+    "node": { "type": "string" },
+    "kind": { "type": "string", "enum": ["http", "main", "hosted", "test", "public-api"] },
+    "route": { "type": ["string", "null"] }
+  }
+}

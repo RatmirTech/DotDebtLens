@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://debtlens.dev/schema/clfg/v1/manifest.schema.json",
+  "title": "CLFG v1 manifest.json",
+  "type": "object",
+  "required": ["schemaVersion", "toolVersion", "solution", "tfm", "analyzedAt", "degraded", "degradedProjects", "options", "counts", "warnings"],
+  "additionalProperties": true,
+  "properties": {
+    "schemaVersion": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "toolVersion": { "type": "string" },
+    "solution": { "type": "string" },
+    "tfm": { "type": "string" },
+    "analyzedAt": { "type": "string", "format": "date-time" },
+    "commit": { "type": ["string", "null"] },
+    "degraded": { "type": "boolean" },
+    "degradedProjects": { "type": "array", "items": { "type": "string" } },
+    "options": {
+      "type": "object",
+      "required": ["includeTests", "snippets"],
+      "properties": {
+        "includeTests": { "type": "boolean" },
+        "snippets": { "type": "boolean" }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "required": ["nodes", "edges", "branches", "nodeShards", "edgeShards"],
+      "properties": {
+        "nodes": { "type": "integer", "minimum": 0 },
+        "edges": { "type": "integer", "minimum": 0 },
+        "branches": { "type": "integer", "minimum": 0 },
+        "nodeShards": { "type": "integer", "minimum": 1 },
+        "edgeShards": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "count"],
+        "properties": {
+          "code": { "type": "string", "pattern": "^DLW\\d{3}$" },
+          "count": { "type": "integer", "minimum": 1 }
+        }
+      }
+    }
+  }
+}
