@@ -19,13 +19,14 @@ internal static class Program
         var console = serviceProvider.GetRequiredService<IAnsiConsole>();
         var analyzeUseCase = serviceProvider.GetRequiredService<AnalyzeUseCase>();
         var obsoleteReportUseCase = serviceProvider.GetRequiredService<ObsoleteReportUseCase>();
+        var flowUseCase = serviceProvider.GetRequiredService<FlowUseCase>();
 
         var rootCommand = new RootCommand("debtlens — static technical-debt analysis for .NET solutions.")
         {
             AnalyzeCommand.Build(analyzeUseCase, console),
             CommandStubs.BuildDeadCodeCommand(),
             ObsoleteReportCommand.Build(obsoleteReportUseCase, console),
-            CommandStubs.BuildFlowCommand(),
+            FlowCommand.Build(flowUseCase, console),
         };
 
         var configuration = new InvocationConfiguration

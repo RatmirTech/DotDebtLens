@@ -11,13 +11,15 @@ namespace DebtLens.Analysis.Walkers;
 /// </summary>
 public static class GraphBuilder
 {
-    public static async Task<ClfgGraph> BuildAsync(
+    public static async Task<RawGraphBuildResult> BuildAsync(
         IReadOnlyList<(string ProjectName, Compilation Compilation)> loadedProjects,
         string solutionDirectory,
         CancellationToken cancellationToken)
     {
         var perProjectNodes = new List<Node>[loadedProjects.Count];
         var perProjectEdges = new List<Edge>[loadedProjects.Count];
+        var perProjectBranches = new List<Branch>[loadedProjects.Count];
+        var perProjectInterfaceMethods = new List<string>[loadedProjects.Count];
 
         await Parallel.ForEachAsync(
             Enumerable.Range(0, loadedProjects.Count),
@@ -27,6 +29,8 @@ public static class GraphBuilder
                 var (projectName, compilation) = loadedProjects[index];
                 var nodes = new List<Node>();
                 var edges = new List<Edge>();
+                var branches = new List<Branch>();
+                var interfaceMethods = new List<string>();
 
                 foreach (var (node, symbol) in SymbolWalker.WalkSymbols(compilation, projectName, solutionDirectory))
                 {
@@ -35,18 +39,30 @@ public static class GraphBuilder
 
                     if (node.Kind is NodeKind.Method or NodeKind.Property or NodeKind.Field)
                     {
-                        edges.AddRange(OperationWalker.Walk(symbol, node.Id, compilation, solutionDirectory));
+                        var (memberEdges, memberBranches) = OperationWalker.Walk(symbol, node.Id, compilation, solutionDirectory);
+                        edges.AddRange(memberEdges);
+                        branches.AddRange(memberBranches);
+                    }
+
+                    if (symbol is IMethodSymbol { MethodKind: MethodKind.Ordinary } method &&
+                        (method.ContainingType.TypeKind == TypeKind.Interface || method.IsAbstract))
+                    {
+                        interfaceMethods.Add(node.Id);
                     }
                 }
 
                 perProjectNodes[index] = nodes;
                 perProjectEdges[index] = edges;
+                perProjectBranches[index] = branches;
+                perProjectInterfaceMethods[index] = interfaceMethods;
                 return ValueTask.CompletedTask;
             }).ConfigureAwait(false);
 
         var allNodes = perProjectNodes.SelectMany(n => n).ToList();
         var allEdges = perProjectEdges.SelectMany(e => e).ToList();
+        var allBranches = perProjectBranches.SelectMany(b => b).ToList();
+        var interfaceMethodIds = new HashSet<string>(perProjectInterfaceMethods.SelectMany(m => m), StringComparer.Ordinal);
 
-        return new ClfgGraph(allNodes, allEdges, [], [], []);
+        return new RawGraphBuildResult(allNodes, allEdges, allBranches, interfaceMethodIds);
     }
 }

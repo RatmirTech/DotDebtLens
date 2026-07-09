@@ -1,3 +1,4 @@
+using DebtLens.Analysis.Di;
 using DebtLens.Analysis.Walkers;
 using DebtLens.Core.Graph;
 using DebtLens.Core.Summary;
@@ -8,9 +9,10 @@ using DebtLens.Workspace;
 namespace DebtLens.Application.UseCases;
 
 /// <summary>
-/// Stage 3 scope: open the solution, walk loaded projects (SymbolWalker/OperationWalker), write both
-/// summary.json and clfg.zip. Branches/entrypoints/packages stay empty until stages 4/5 land
-/// BranchExtractor/EntrypointDetector/PackageUsageMapper.
+/// Stage 4 scope: open the solution, walk loaded projects (SymbolWalker/OperationWalker/
+/// BranchExtractor via OperationWalker), resolve DI registrations and interface dispatch
+/// (DiResolver/InterfaceDispatchLinker), write summary.json and clfg.zip. Entrypoints/packages stay
+/// empty until stage 5 lands EntrypointDetector/PackageUsageMapper.
 /// </summary>
 public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
 {
@@ -92,7 +94,29 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
             .Select(p => (ProjectName: p.Project.Name, Compilation: p.Compilation!))
             .ToList();
 
-        var graph = await GraphBuilder.BuildAsync(walkableProjects, solutionDirectory, cancellationToken).ConfigureAwait(false);
+        var raw = await GraphBuilder.BuildAsync(walkableProjects, solutionDirectory, cancellationToken).ConfigureAwait(false);
+
+        var diResult = DiResolver.Build(walkableProjects, solutionDirectory);
+        foreach (var diWarning in diResult.Warnings)
+        {
+            warnings.Add(diWarning);
+            progress.OnWarning(diWarning.Code, diWarning.Message);
+        }
+
+        var linkedEdges = await InterfaceDispatchLinker.LinkAsync(
+            loaded.Solution,
+            raw.Edges,
+            diResult.Table,
+            raw.InterfaceOrAbstractMethodIds,
+            walkableProjects.Select(p => p.Compilation).ToList(),
+            cancellationToken).ConfigureAwait(false);
+
+        var graph = new ClfgGraph(
+            [.. raw.Nodes, .. diResult.StubNodes],
+            [.. raw.Edges, .. linkedEdges],
+            raw.Branches,
+            [],
+            []);
 
         var manifestInput = new ClfgManifestInput(
             ToolVersion.Current,

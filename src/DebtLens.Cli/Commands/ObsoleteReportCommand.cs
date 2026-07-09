@@ -51,10 +51,12 @@ internal static class ObsoleteReportCommand
             switch (format)
             {
                 case "json":
-                    console.WriteLine(ToJson(result));
+                    // Not console.WriteLine: IAnsiConsole word-wraps at terminal width, which
+                    // silently corrupts long JSON lines with a real inserted newline.
+                    Console.Out.WriteLine(ToJson(result));
                     break;
                 case "md":
-                    console.WriteLine(ToMarkdown(result));
+                    Console.Out.WriteLine(ToMarkdown(result));
                     break;
                 default:
                     RenderTable(console, result);

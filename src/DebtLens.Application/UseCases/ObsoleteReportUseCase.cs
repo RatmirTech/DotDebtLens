@@ -11,7 +11,7 @@ public sealed class ObsoleteReportUseCase
     #pragma warning disable CA1822
     public async Task<ObsoleteReportResult> ExecuteAsync(ObsoleteReportRequest request, CancellationToken cancellationToken)
     {
-        var clfgPath = ResolveClfgPath(request.InputPath);
+        var clfgPath = ClfgInputResolver.ResolveClfgPath(request.InputPath);
         if (clfgPath is null)
         {
             return new ObsoleteReportResult(InputFound: false, [], 0);
@@ -64,16 +64,5 @@ public sealed class ObsoleteReportUseCase
         var container = withoutParams[..lastDot];
         var secondLastDot = container.LastIndexOf('.');
         return secondLastDot < 0 ? container : container[..secondLastDot];
-    }
-
-    private static string? ResolveClfgPath(string inputPath)
-    {
-        if (File.Exists(inputPath))
-        {
-            return inputPath;
-        }
-
-        var candidate = Path.Combine(inputPath, "clfg.zip");
-        return File.Exists(candidate) ? candidate : null;
     }
 }

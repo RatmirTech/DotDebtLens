@@ -62,6 +62,8 @@ Console.WriteLine($"wrote annotated example to {exampleDir}");
 // hand-built sample above.
 await RegenerateFixtureGoldenAsync(repoRoot, "BasicWebApi", Path.Combine("BasicWebApi", "BasicWebApi.sln"));
 await RegenerateFixtureGoldenAsync(repoRoot, "ObsoleteZoo", Path.Combine("ObsoleteZoo", "ObsoleteZoo.sln"));
+await RegenerateFixtureGoldenAsync(repoRoot, "MultiImpl", Path.Combine("MultiImpl", "MultiImpl.sln"));
+await RegenerateFixtureGoldenAsync(repoRoot, "Branches", Path.Combine("Branches", "Branches.sln"));
 
 return;
 

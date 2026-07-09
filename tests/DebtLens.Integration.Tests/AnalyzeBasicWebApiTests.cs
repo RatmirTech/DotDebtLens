@@ -8,8 +8,8 @@ using Xunit;
 namespace DebtLens.Integration.Tests;
 
 /// <summary>
-/// Stage 3 DoD: golden BasicWebApi contains the calls-edge chain down to interface level, without
-/// viaDi (DiResolver lands in stage 4 - that's when this fixture's AC-1 chain closes fully).
+/// AC-1: OrdersController.GetById -> IOrderService.Get -> (viaDi) OrderService.Get ->
+/// IOrderRepository.Get -> (viaDi) OrderRepository.Get, a single continuous chain of calls edges.
 /// </summary>
 public class AnalyzeBasicWebApiTests
 {
@@ -18,7 +18,7 @@ public class AnalyzeBasicWebApiTests
     private static readonly string GoldenPath = Path.Combine(RepoRoot, "tests", "golden", "fixtures", "BasicWebApi.clfg.zip");
 
     [Fact]
-    public async Task Direct_interface_level_call_chain_exists_without_viaDi()
+    public async Task AC1_full_chain_from_controller_to_repository_with_viaDi_on_interface_hops()
     {
         var (_, graph) = await AnalyzeAsync();
 
@@ -28,29 +28,46 @@ public class AnalyzeBasicWebApiTests
         Assert.Equal("calls", controllerToService.Kind);
         Assert.Null(controllerToService.ViaDi);
 
+        var serviceInterfaceToImpl = Assert.Single(graph.Edges, e =>
+            e.From == "M:Shop.Core.IOrderService.Get(System.Guid)" &&
+            e.To == "M:Shop.Core.OrderService.Get(System.Guid)");
+        Assert.Equal("calls", serviceInterfaceToImpl.Kind);
+        Assert.NotNull(serviceInterfaceToImpl.ViaDi);
+        Assert.Equal("Scoped", serviceInterfaceToImpl.ViaDi.Lifetime);
+        Assert.False(serviceInterfaceToImpl.ViaDi.Conditional);
+
         var serviceToRepository = Assert.Single(graph.Edges, e =>
             e.From == "M:Shop.Core.OrderService.Get(System.Guid)" &&
             e.To == "M:Shop.Core.IOrderRepository.Get(System.Guid)");
         Assert.Equal("calls", serviceToRepository.Kind);
         Assert.Null(serviceToRepository.ViaDi);
+
+        var repositoryInterfaceToImpl = Assert.Single(graph.Edges, e =>
+            e.From == "M:Shop.Core.IOrderRepository.Get(System.Guid)" &&
+            e.To == "M:Shop.Core.OrderRepository.Get(System.Guid)");
+        Assert.Equal("calls", repositoryInterfaceToImpl.Kind);
+        Assert.NotNull(repositoryInterfaceToImpl.ViaDi);
+        Assert.Equal("Scoped", repositoryInterfaceToImpl.ViaDi.Lifetime);
     }
 
     [Fact]
-    public async Task Controller_method_has_cyclomatic_complexity_above_one_from_its_if_and_ternary()
+    public async Task Controller_method_carries_if_and_ternary_conditions_on_its_edges()
     {
-        // Branch tracking (conditions[] on edges, branches.json) is BranchExtractor's job - stage 4,
-        // not built yet. What stage 3 CAN already report is cyclomatic complexity from the same
-        // decision points (skill §Walkers), so assert that instead of conditions being populated.
         var (_, graph) = await AnalyzeAsync();
 
-        var controllerMethod = graph.Nodes.Single(n => n.Id == "M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)");
-
-        Assert.True(controllerMethod.Metrics!.Cyclomatic > 1, "Expected cyclomatic > 1 from the if/ternary in GetById.");
-
-        var edge = graph.Edges.Single(e =>
+        var edgeToService = graph.Edges.Single(e =>
             e.From == "M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)" &&
             e.To == "M:Shop.Core.IOrderService.Get(System.Guid)");
-        Assert.Empty(edge.Conditions);
+        var ifBranch = Assert.Single(edgeToService.Conditions);
+        Assert.Equal("true", ifBranch.Outcome);
+
+        var edgeToOk = graph.Edges.Single(e =>
+            e.From == "M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)" &&
+            e.To == "M:Microsoft.AspNetCore.Mvc.ControllerBase.Ok(System.Object)");
+        Assert.Contains(edgeToOk.Conditions, c => c.Outcome == "false"); // "order is null ? NotFound() : Ok(order)"
+
+        var controllerMethod = graph.Nodes.Single(n => n.Id == "M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)");
+        Assert.True(controllerMethod.Metrics!.Cyclomatic > 1, "Expected cyclomatic > 1 from the if/ternary in GetById.");
     }
 
     [Fact]

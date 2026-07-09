@@ -16,6 +16,7 @@ public static class DependencyInjection
         services.AddSingleton<WorkspaceLoader>();
         services.AddSingleton<AnalyzeUseCase>();
         services.AddSingleton<ObsoleteReportUseCase>();
+        services.AddSingleton<FlowUseCase>();
         return services;
     }
 }
