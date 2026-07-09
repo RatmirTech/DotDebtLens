@@ -9,6 +9,9 @@ TestResults/
 # debtlens's own analysis output (dogfooding runs)
 .debtlens/
 
+# local `dotnet pack` output for global-tool testing
+/nupkg/
+
 .vs/
 *.user
 .DS_Store
