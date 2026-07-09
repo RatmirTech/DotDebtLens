@@ -20,7 +20,7 @@ public sealed class WorkspaceLoader
 
         var workspaceDiagnostics = new List<string>();
         using var workspace = MSBuildWorkspace.Create();
-        workspace.WorkspaceFailed += (_, e) => workspaceDiagnostics.Add(e.Diagnostic.Message);
+        workspace.RegisterWorkspaceFailedHandler(e => workspaceDiagnostics.Add(e.Diagnostic.Message));
 
         var solution = await workspace.OpenSolutionAsync(solutionPath, progress: null, cancellationToken).ConfigureAwait(false);
 
