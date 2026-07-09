@@ -4,66 +4,11 @@ namespace DebtLens.Cli.Commands;
 
 /// <summary>
 /// Stage 0 wires up the command surface (names, options, --help) with no analysis logic behind it.
-/// Handlers are filled in as later plan stages land the pipeline they front.
+/// Handlers are filled in as later plan stages land the pipeline they front. `analyze` moved to its
+/// own AnalyzeCommand.cs once stage 1 gave it a real implementation.
 /// </summary>
 internal static class CommandStubs
 {
-    public static Command BuildAnalyzeCommand()
-    {
-        var solutionArgument = new Argument<FileInfo>("solution")
-        {
-            Description = "Path to the .sln file to analyze.",
-        };
-        var outputOption = new Option<DirectoryInfo>("--output")
-        {
-            Description = "Directory to write clfg.zip, findings.sarif and summary.json to.",
-            DefaultValueFactory = _ => new DirectoryInfo("./.debtlens/"),
-        };
-        var tfmOption = new Option<string?>("--tfm")
-        {
-            Description = "Target framework moniker to analyze when the solution multi-targets (default: highest net8.0+).",
-        };
-        var includeTestsOption = new Option<bool>("--include-tests")
-        {
-            Description = "Include test projects in the graph.",
-            DefaultValueFactory = _ => true,
-        };
-        var excludeOption = new Option<string[]>("--exclude")
-        {
-            Description = "Glob exclusion pattern; repeatable.",
-            AllowMultipleArgumentsPerToken = false,
-        };
-        var snippetsOption = new Option<bool>("--snippets")
-        {
-            Description = "Include source snippets in nodes (default: false — privacy).",
-            DefaultValueFactory = _ => false,
-        };
-        var verbosityOption = new Option<Verbosity>("--verbosity")
-        {
-            Description = "Console output verbosity.",
-            DefaultValueFactory = _ => Verbosity.Normal,
-        };
-
-        var command = new Command("analyze", "Load a .sln, build the code flow graph and write a CLFG report.")
-        {
-            solutionArgument,
-            outputOption,
-            tfmOption,
-            includeTestsOption,
-            excludeOption,
-            snippetsOption,
-            verbosityOption,
-        };
-
-        command.SetAction(_ =>
-        {
-            Console.Error.WriteLine("analyze: not implemented yet (plan stage 1+).");
-            return Task.FromResult((int)ExitCode.AnalysisError);
-        });
-
-        return command;
-    }
-
     public static Command BuildDeadCodeCommand()
     {
         var inputOption = new Option<FileSystemInfo>("--input")
@@ -177,11 +122,4 @@ internal static class CommandStubs
 
         return command;
     }
-}
-
-internal enum Verbosity
-{
-    Quiet,
-    Normal,
-    Diag,
 }

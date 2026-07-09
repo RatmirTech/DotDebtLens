@@ -1,5 +1,9 @@
 using System.CommandLine;
+using DebtLens.Application;
+using DebtLens.Application.UseCases;
 using DebtLens.Cli.Commands;
+using Microsoft.Extensions.DependencyInjection;
+using Spectre.Console;
 
 namespace DebtLens.Cli;
 
@@ -7,9 +11,17 @@ internal static class Program
 {
     public static async Task<int> Main(string[] args)
     {
+        var services = new ServiceCollection();
+        services.AddSingleton(AnsiConsole.Console);
+        services.AddDebtLensApplication();
+        using var serviceProvider = services.BuildServiceProvider();
+
+        var console = serviceProvider.GetRequiredService<IAnsiConsole>();
+        var analyzeUseCase = serviceProvider.GetRequiredService<AnalyzeUseCase>();
+
         var rootCommand = new RootCommand("debtlens — static technical-debt analysis for .NET solutions.")
         {
-            CommandStubs.BuildAnalyzeCommand(),
+            AnalyzeCommand.Build(analyzeUseCase, console),
             CommandStubs.BuildDeadCodeCommand(),
             CommandStubs.BuildObsoleteReportCommand(),
             CommandStubs.BuildFlowCommand(),
