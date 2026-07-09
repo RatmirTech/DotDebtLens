@@ -49,4 +49,14 @@ internal sealed class SpectreAnalysisProgress(IAnsiConsole console, Verbosity ve
 
         console.MarkupLineInterpolated($"[yellow]warning {code}[/]: {message}");
     }
+
+    public void OnCacheSummary(int hitCount, int totalProjectCount)
+    {
+        if (verbosity == Verbosity.Quiet || totalProjectCount == 0)
+        {
+            return;
+        }
+
+        console.MarkupLineInterpolated($"[grey]cache: {hitCount}/{totalProjectCount} project(s) reused from .debtlens/cache[/]");
+    }
 }

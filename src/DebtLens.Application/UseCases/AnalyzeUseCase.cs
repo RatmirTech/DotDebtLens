@@ -94,13 +94,22 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
         await SummaryWriter.WriteAsync(Path.Combine(request.OutputDirectory, "summary.json"), summary, cancellationToken).ConfigureAwait(false);
 
         var solutionDirectory = Path.GetDirectoryName(Path.GetFullPath(request.SolutionPath)) ?? Directory.GetCurrentDirectory();
-        var walkableProjects = loaded.Projects
+        var walkableProjectInfos = loaded.Projects
             .Where(p => p.Status == ProjectAnalysisStatus.Loaded && p.Compilation is not null)
             .Where(p => request.IncludeTests || p.Kind != ProjectKind.Test)
+            .ToList();
+        var walkableProjects = walkableProjectInfos
             .Select(p => (ProjectName: p.Project.Name, Compilation: p.Compilation!))
             .ToList();
+        var cacheableProjects = walkableProjectInfos
+            .Select(p => (p.Project.Name, Project: (Microsoft.CodeAnalysis.Project?)p.Project, p.Compilation!))
+            .ToList();
 
-        var raw = await GraphBuilder.BuildAsync(walkableProjects, solutionDirectory, cancellationToken).ConfigureAwait(false);
+        var cacheDirectory = Path.Combine(request.OutputDirectory, "cache");
+        var raw = await GraphBuilder.BuildAsync(
+            cacheableProjects, solutionDirectory, request.ExcludeGlobs, cacheDirectory, ToolVersion.Current, request.IncludeSnippets, cancellationToken)
+            .ConfigureAwait(false);
+        progress.OnCacheSummary(raw.CacheHitCount, walkableProjects.Count);
 
         var diResult = DiResolver.Build(walkableProjects, solutionDirectory);
         foreach (var diWarning in diResult.Warnings)

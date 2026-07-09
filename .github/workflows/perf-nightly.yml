@@ -1,0 +1,54 @@
+name: Perf nightly (AC-10)
+
+# Skill §Performance / mvp-cli.md §3: 50 projects / ~500 kLOC synthetic solution, budgets
+# full <= 5 min, cached <= 60 s, RAM <= 4 GB. Reports timings to the job summary; does not hard-fail
+# the build on exact thresholds - CI runner speed varies too much for that to be a reliable gate.
+# A human reviews the summary and treats a large regression as a release blocker (skill §Release).
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  perf-benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore and build debtlens (Release)
+        run: |
+          dotnet restore DebtLens.sln
+          dotnet build src/DebtLens.Cli -c Release --no-restore
+
+      - name: Generate synthetic solution (50 projects / ~500 kLOC)
+        run: |
+          dotnet run --project tools/SynthSolutionGenerator -c Release -- /tmp/synth 50 40 25
+          cd /tmp/synth
+          dotnet restore Synth.sln
+
+      - name: Cold analyze
+        run: |
+          DLL=$(find src/DebtLens.Cli/bin/Release -name "debtlens.dll" | head -1)
+          /usr/bin/time -v dotnet "$DLL" analyze /tmp/synth/Synth.sln --output /tmp/synth/.debtlens --verbosity quiet 2> cold.log || true
+          cat cold.log
+
+      - name: Cached analyze
+        run: |
+          DLL=$(find src/DebtLens.Cli/bin/Release -name "debtlens.dll" | head -1)
+          /usr/bin/time -v dotnet "$DLL" analyze /tmp/synth/Synth.sln --output /tmp/synth/.debtlens --verbosity quiet 2> cached.log || true
+          cat cached.log
+
+      - name: Write job summary
+        run: |
+          {
+            echo "## AC-10 perf benchmark (50 projects, ~500 kLOC)"
+            echo '```'
+            echo "-- cold --"; cat cold.log
+            echo "-- cached --"; cat cached.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

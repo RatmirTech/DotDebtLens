@@ -10,4 +10,5 @@ public sealed record RawGraphBuildResult(
     IReadOnlyList<Node> Nodes,
     IReadOnlyList<Edge> Edges,
     IReadOnlyList<Branch> Branches,
-    IReadOnlySet<string> InterfaceOrAbstractMethodIds);
+    IReadOnlySet<string> InterfaceOrAbstractMethodIds,
+    int CacheHitCount = 0);
