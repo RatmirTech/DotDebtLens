@@ -138,11 +138,53 @@ public static class SymbolWalker
             declaringType,
             projectName,
             locations,
-            [],
+            ComputeInlineKeepTags(symbol),
             GetObsoleteInfo(symbol),
             metrics,
             MapAccessibility(symbol.DeclaredAccessibility),
             Snippet: null);
+    }
+
+    private static readonly string[] FrameworkKeepInterfaces =
+    [
+        "Microsoft.Extensions.Hosting.IHostedService",
+        "Microsoft.AspNetCore.Http.IMiddleware",
+        "Microsoft.Extensions.Diagnostics.HealthChecks.IHealthCheck",
+        "Microsoft.AspNetCore.Hosting.IStartupFilter",
+    ];
+
+    private static readonly string[] SerializationAttributeNames = ["DynamicallyAccessedMembersAttribute", "JsonSerializableAttribute"];
+
+    /// <summary>
+    /// Keep-heuristics computable from the symbol alone, without a solution-wide scan (skill
+    /// §Reachability items 4/5/6): framework-interface implementation, generated partials,
+    /// DynamicallyAccessedMembers/JsonSerializable attributes. Items 1-3 (typeof/nameof, DI
+    /// registration, endpoint serialization) need cross-symbol/cross-project context and are computed
+    /// separately by KeepHeuristicScanner/EntrypointDetector/DiResolver, then merged onto these nodes.
+    /// </summary>
+    private static List<string> ComputeInlineKeepTags(ISymbol symbol)
+    {
+        List<string>? tags = null;
+        void Add(string tag) => (tags ??= []).Add(tag);
+
+        if (symbol is INamedTypeSymbol namedType &&
+            namedType.AllInterfaces.Any(i => FrameworkKeepInterfaces.Contains(i.ToDisplayString())))
+        {
+            Add("keptBy:framework");
+        }
+
+        if (symbol.GetAttributes().Any(a => SerializationAttributeNames.Contains(a.AttributeClass?.Name)))
+        {
+            Add("keptBy:serialization");
+        }
+
+        if (symbol.DeclaringSyntaxReferences.Any(r => r.SyntaxTree.FilePath.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase)) ||
+            symbol.GetAttributes().Any(a => a.AttributeClass?.Name == "GeneratedCodeAttribute"))
+        {
+            Add("keptBy:generated");
+        }
+
+        return tags ?? [];
     }
 
     private static NodeMetrics ComputeMetrics(ISymbol symbol, Compilation compilation)

@@ -10,6 +10,7 @@
 | DLW002 | ProjectCompilationErrors | Проект исключён из анализа из-за диагностик уровня Error (`degraded`) | 1 |
 | DLW003 | UnsupportedOrDuplicateTfm | Проект без поддерживаемого TFM или дублирующийся при multi-targeting | 1 |
 | DLW004 | WorkspaceLoadFailure | `MSBuildWorkspace.WorkspaceFailed` — проект/солюшн не открылся штатно (например, не найден в .sln) | 1 |
+| DLW005 | UnresolvedMinimalApiRoute | `Map{Get,Post,Put,Delete,Patch}` с нелитеральным (интерполированным/переменным) route-шаблоном — endpoint не записан в entrypoints | 5 |
 
-Новые коды добавляются по мере реализации, начиная с DLW005, без изменения нумерации уже
+Новые коды добавляются по мере реализации, начиная с DLW006, без изменения нумерации уже
 выпущенных.

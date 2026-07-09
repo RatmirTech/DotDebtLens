@@ -17,6 +17,7 @@ public static class DependencyInjection
         services.AddSingleton<AnalyzeUseCase>();
         services.AddSingleton<ObsoleteReportUseCase>();
         services.AddSingleton<FlowUseCase>();
+        services.AddSingleton<DeadCodeUseCase>();
         return services;
     }
 }

@@ -39,6 +39,11 @@ jobs:
           dotnet restore tests/fixtures/Degraded/Degraded.sln
           dotnet restore tests/fixtures/BasicWebApi/BasicWebApi.sln
           dotnet restore tests/fixtures/ObsoleteZoo/ObsoleteZoo.sln
+          dotnet restore tests/fixtures/MultiImpl/MultiImpl.sln
+          dotnet restore tests/fixtures/Branches/Branches.sln
+          dotnet restore tests/fixtures/DeadCode/DeadCode.sln
+          dotnet restore tests/fixtures/TestsConsumers/TestsConsumers.sln
+          dotnet restore tests/fixtures/MinimalApi/MinimalApi.sln
 
       - name: Build (warnings as errors)
         run: dotnet build DebtLens.sln --no-restore --configuration Release

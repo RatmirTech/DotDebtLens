@@ -64,6 +64,9 @@ await RegenerateFixtureGoldenAsync(repoRoot, "BasicWebApi", Path.Combine("BasicW
 await RegenerateFixtureGoldenAsync(repoRoot, "ObsoleteZoo", Path.Combine("ObsoleteZoo", "ObsoleteZoo.sln"));
 await RegenerateFixtureGoldenAsync(repoRoot, "MultiImpl", Path.Combine("MultiImpl", "MultiImpl.sln"));
 await RegenerateFixtureGoldenAsync(repoRoot, "Branches", Path.Combine("Branches", "Branches.sln"));
+await RegenerateFixtureGoldenAsync(repoRoot, "DeadCode", Path.Combine("DeadCode", "DeadCode.sln"));
+await RegenerateFixtureGoldenAsync(repoRoot, "TestsConsumers", Path.Combine("TestsConsumers", "TestsConsumers.sln"));
+await RegenerateFixtureGoldenAsync(repoRoot, "MinimalApi", Path.Combine("MinimalApi", "MinimalApi.sln"));
 
 return;
 

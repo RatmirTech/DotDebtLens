@@ -1,18 +1,24 @@
 using DebtLens.Analysis.Di;
+using DebtLens.Analysis.Entrypoints;
+using DebtLens.Analysis.KeepHeuristics;
 using DebtLens.Analysis.Walkers;
 using DebtLens.Core.Graph;
 using DebtLens.Core.Summary;
 using DebtLens.Formats.Clfg;
+using DebtLens.Formats.Sarif;
 using DebtLens.Formats.Summary;
+using DebtLens.Reachability;
 using DebtLens.Workspace;
 
 namespace DebtLens.Application.UseCases;
 
 /// <summary>
-/// Stage 4 scope: open the solution, walk loaded projects (SymbolWalker/OperationWalker/
-/// BranchExtractor via OperationWalker), resolve DI registrations and interface dispatch
-/// (DiResolver/InterfaceDispatchLinker), write summary.json and clfg.zip. Entrypoints/packages stay
-/// empty until stage 5 lands EntrypointDetector/PackageUsageMapper.
+/// Open the solution, walk loaded projects (SymbolWalker/OperationWalker/BranchExtractor), resolve DI
+/// registrations and interface dispatch (DiResolver/InterfaceDispatchLinker), detect entrypoints and
+/// keep-heuristics (EntrypointDetector/KeepHeuristicScanner), compute reachability, and write
+/// summary.json + clfg.zip + findings.sarif (mvp-cli.md §2.4). PackageUsageMapper (packages.json) is
+/// not scheduled to any stage of the plan - packages.json stays an empty valid array (see
+/// docs/limitations.md).
 /// </summary>
 public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
 {
@@ -103,6 +109,18 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
             progress.OnWarning(diWarning.Code, diWarning.Message);
         }
 
+        var kindByProject = loaded.Projects.ToDictionary(p => p.Project.Name, p => p.Kind, StringComparer.Ordinal);
+        var entrypointResult = EntrypointDetector.Detect(
+            walkableProjects.Select(p => (p.ProjectName, p.Compilation, kindByProject[p.ProjectName])).ToList(),
+            solutionDirectory);
+        foreach (var entrypointWarning in entrypointResult.Warnings)
+        {
+            warnings.Add(entrypointWarning);
+            progress.OnWarning(entrypointWarning.Code, entrypointWarning.Message);
+        }
+
+        var typeofNameofIds = KeepHeuristicScanner.ScanTypeofAndNameofReferences(walkableProjects);
+
         var linkedEdges = await InterfaceDispatchLinker.LinkAsync(
             loaded.Solution,
             raw.Edges,
@@ -111,11 +129,17 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
             walkableProjects.Select(p => p.Compilation).ToList(),
             cancellationToken).ConfigureAwait(false);
 
+        var mergedNodes = MergeNodeTags(
+            [.. raw.Nodes, .. diResult.StubNodes, .. entrypointResult.ExtraNodes],
+            entrypointResult.NodeTagsToAdd,
+            typeofNameofIds,
+            diResult.RegisteredImplementationTypeIds);
+
         var graph = new ClfgGraph(
-            [.. raw.Nodes, .. diResult.StubNodes],
-            [.. raw.Edges, .. linkedEdges],
+            mergedNodes,
+            [.. raw.Edges, .. linkedEdges, .. entrypointResult.ExtraEdges],
             raw.Branches,
-            [],
+            entrypointResult.Entrypoints,
             []);
 
         var manifestInput = new ClfgManifestInput(
@@ -130,9 +154,77 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
             AggregateWarnings(warnings));
 
         await ClfgWriter.WriteAsync(Path.Combine(request.OutputDirectory, "clfg.zip"), manifestInput, graph, cancellationToken).ConfigureAwait(false);
+        await WriteFindingsAsync(Path.Combine(request.OutputDirectory, "findings.sarif"), graph, cancellationToken).ConfigureAwait(false);
 
         var outcome = isDegraded ? AnalyzeOutcome.Degraded : AnalyzeOutcome.Success;
         return new AnalyzeResult(outcome, summary, ErrorMessage: null);
+    }
+
+    private static List<Node> MergeNodeTags(
+        IReadOnlyList<Node> nodes,
+        IReadOnlyDictionary<string, List<string>> entrypointTags,
+        IReadOnlySet<string> typeofNameofIds,
+        IReadOnlySet<string> diRegisteredTypeIds)
+    {
+        var result = new List<Node>(nodes.Count);
+        foreach (var node in nodes)
+        {
+            List<string>? extraTags = null;
+            void Add(string tag) => (extraTags ??= []).Add(tag);
+
+            if (entrypointTags.TryGetValue(node.Id, out var tags))
+            {
+                foreach (var tag in tags)
+                {
+                    Add(tag);
+                }
+            }
+
+            if (typeofNameofIds.Contains(node.Id))
+            {
+                Add("keptBy:nameof");
+            }
+
+            if (diRegisteredTypeIds.Contains(node.Id))
+            {
+                Add("keptBy:di");
+            }
+
+            if (extraTags is null)
+            {
+                result.Add(node);
+                continue;
+            }
+
+            result.Add(node with { Tags = node.Tags.Concat(extraTags).Distinct(StringComparer.Ordinal).ToList() });
+        }
+
+        return result;
+    }
+
+    /// <summary>Skill §7: DL0001 DeadCode / DL0002 ReachableOnlyFromTests / DL0003 ObsoleteWithConsumers, all computed with `--roots auto` (the default root selection).</summary>
+    private static async Task WriteFindingsAsync(string path, ClfgGraph graph, CancellationToken cancellationToken)
+    {
+        var reachability = ReachabilityEngine.Compute(graph, "auto");
+
+        var consumersByNodeId = graph.Edges
+            .GroupBy(e => e.To, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(e => e.From).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToList());
+
+        var deadCodeEntries = reachability.DeadCode
+            .Select(f => new SarifDeadCodeEntry(
+                f.Node,
+                f.Confidence.ToString().ToUpperInvariant() switch { "HIGH" => "high", "MEDIUM" => "medium", _ => "low" },
+                f.Node.Tags.Where(t => t.StartsWith("keptBy:", StringComparison.Ordinal)).ToList()))
+            .ToList();
+
+        var obsoleteWithConsumers = graph.Nodes
+            .Where(n => n.Obsolete.IsObsolete && consumersByNodeId.ContainsKey(n.Id))
+            .Select(n => new SarifObsoleteEntry(n, consumersByNodeId[n.Id]))
+            .ToList();
+
+        await SarifWriter.WriteAsync(path, ToolVersion.Current, deadCodeEntries, reachability.ReachableOnlyFromTests, obsoleteWithConsumers, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private static List<ClfgWarningCount> AggregateWarnings(IReadOnlyList<AnalysisWarning> warnings) =>

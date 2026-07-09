@@ -6,4 +6,5 @@ namespace DebtLens.Analysis.Di;
 public sealed record DiResolutionResult(
     IReadOnlyDictionary<string, List<DiRegistration>> Table,
     IReadOnlyList<Node> StubNodes,
-    IReadOnlyList<AnalysisWarning> Warnings);
+    IReadOnlyList<AnalysisWarning> Warnings,
+    IReadOnlySet<string> RegisteredImplementationTypeIds);

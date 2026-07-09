@@ -30,6 +30,19 @@ public static class OperationWalker
         return (state.Edges, state.Branches);
     }
 
+    /// <summary>
+    /// Walks a single IOperation body directly (no ISymbol/Compilation lookup) - used for minimal-API
+    /// inline lambda handlers, which have no declared member to key MemberBodyLocator off (skill
+    /// §4: minimal-API handler-lambda gets its own synthesized `M:Program#endpoint:{VERB}:{route}` id).
+    /// </summary>
+    public static (IReadOnlyList<Edge> Edges, IReadOnlyList<Branch> Branches) WalkBody(
+        IOperation body, string symbolId, string solutionDirectory)
+    {
+        var state = new MethodWalkState(symbolId, solutionDirectory);
+        state.WalkRoot(body);
+        return (state.Edges, state.Branches);
+    }
+
     /// <summary>Holds the branch counter and active-condition stack for one symbol's walk (skill §Branches: "стек активных веток при обходе").</summary>
     private sealed class MethodWalkState(string methodId, string solutionDirectory)
     {

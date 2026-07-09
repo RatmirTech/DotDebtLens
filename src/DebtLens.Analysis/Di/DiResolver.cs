@@ -28,6 +28,7 @@ public static class DiResolver
         var table = new Dictionary<string, List<DiRegistration>>(StringComparer.Ordinal);
         var stubNodes = new List<Node>();
         var warnings = new List<AnalysisWarning>();
+        var registeredImplementationTypeIds = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var (projectName, compilation) in loadedProjects)
         {
@@ -46,12 +47,12 @@ public static class DiResolver
                         continue;
                     }
 
-                    ProcessRegistration(invocation, projectName, solutionDirectory, table, stubNodes, warnings);
+                    ProcessRegistration(invocation, projectName, solutionDirectory, table, stubNodes, warnings, registeredImplementationTypeIds);
                 }
             }
         }
 
-        return new DiResolutionResult(table, stubNodes, warnings);
+        return new DiResolutionResult(table, stubNodes, warnings, registeredImplementationTypeIds);
     }
 
     private static bool IsServiceCollectionRegistration(IMethodSymbol target)
@@ -83,7 +84,8 @@ public static class DiResolver
         string solutionDirectory,
         Dictionary<string, List<DiRegistration>> table,
         List<Node> stubNodes,
-        List<AnalysisWarning> warnings)
+        List<AnalysisWarning> warnings,
+        HashSet<string> registeredImplementationTypeIds)
     {
         var target = invocation.TargetMethod;
         var lifetime = LifetimeWords.FirstOrDefault(w => target.Name.Contains(w, StringComparison.Ordinal));
@@ -114,6 +116,7 @@ public static class DiResolver
 
         if (SymbolEqualityComparer.Default.Equals(interfaceType, implementationType))
         {
+            AddImplementationTypeId(implementationType, registeredImplementationTypeIds);
             return; // self-registration: no interface indirection to redirect.
         }
 
@@ -139,6 +142,8 @@ public static class DiResolver
             implementationType = resolvedImpl;
         }
 
+        AddImplementationTypeId(implementationType, registeredImplementationTypeIds);
+
         foreach (var interfaceMethod in interfaceType.GetMembers().OfType<IMethodSymbol>())
         {
             var implMethod = implementationType is INamedTypeSymbol namedImpl
@@ -157,6 +162,15 @@ public static class DiResolver
             }
 
             AddRegistration(table, interfaceMethodId, new DiRegistration(implMethodId, registrationText, site, lifetime, conditional, condition));
+        }
+    }
+
+    private static void AddImplementationTypeId(ITypeSymbol implementationType, HashSet<string> registeredImplementationTypeIds)
+    {
+        var id = SymbolIdGenerator.GetId(implementationType.OriginalDefinition);
+        if (id is not null)
+        {
+            registeredImplementationTypeIds.Add(id);
         }
     }
 
