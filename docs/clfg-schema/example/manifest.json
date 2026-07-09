@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "1.0.0",
+  "toolVersion": "0.1.0",
+  "solution": "Shop.sln",
+  "tfm": "net8.0",
+  "analyzedAt": "2026-06-10T12:00:00+00:00",
+  "commit": "abc123",
+  "degraded": false,
+  "degradedProjects": [],
+  "options": {
+    "includeTests": true,
+    "snippets": false
+  },
+  "counts": {
+    "nodes": 5,
+    "edges": 4,
+    "branches": 1,
+    "nodeShards": 1,
+    "edgeShards": 1
+  },
+  "warnings": [
+    {
+      "code": "DLW001",
+      "count": 1
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+[
+  {
+    "node": "M:Shop.Api.OrdersController.GetById(System.Guid)",
+    "kind": "http",
+    "route": "GET /api/orders/{id}"
+  }
+]
