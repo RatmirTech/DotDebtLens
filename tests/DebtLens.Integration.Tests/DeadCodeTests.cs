@@ -46,6 +46,23 @@ public class DeadCodeTests
     }
 
     [Fact]
+    public async Task Property_accessor_methods_get_no_node_and_the_property_itself_is_not_falsely_dead()
+    {
+        // Regression: OperationWalker.EmitMemberReference targets the PROPERTY symbol for reads/
+        // writes, never the accessor method - so a separate get_X/set_X node structurally could
+        // never receive an incoming edge, even for an actively-used property (e.g. SampleDto's
+        // Description, read via `dto.Description` in DtoController.Post). Fixed by not walking
+        // property accessors as their own nodes at all (SymbolWalker.IsWalkableMember).
+        var graph = await AnalyzeAsync(DeadCodeSln);
+
+        Assert.DoesNotContain(graph.Nodes, n => n.Id.Contains(".get_", StringComparison.Ordinal) || n.Id.Contains(".set_", StringComparison.Ordinal));
+
+        var result = ReachabilityEngine.Compute(graph, "auto");
+        Assert.DoesNotContain(result.DeadCode, f => f.Node.Id == "P:DeadCode.Controllers.SampleDto.Description");
+        Assert.Contains(graph.Edges, e => e.To == "P:DeadCode.Controllers.SampleDto.Description" && e.Kind == "reads");
+    }
+
+    [Fact]
     public async Task AC5_symbol_reachable_only_from_a_test_is_not_reported_as_dead_code()
     {
         var graph = await AnalyzeAsync(TestsConsumersSln);

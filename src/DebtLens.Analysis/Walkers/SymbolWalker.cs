@@ -122,8 +122,16 @@ public static class SymbolWalker
 
         return member switch
         {
-            IMethodSymbol method => method.MethodKind is MethodKind.Ordinary or MethodKind.Constructor
-                or MethodKind.PropertyGet or MethodKind.PropertySet,
+            // Property get_X/set_X accessors are NOT walked as their own nodes: OperationWalker
+            // already attributes reads/writes of a property to the PROPERTY symbol, not to its
+            // accessor methods (skill §5's reads/writes semantics target the property, matching how
+            // C# usage sites work - `obj.X = 1` is one IPropertyReferenceOperation on X, not a call to
+            // set_X). A separate get_X/set_X node therefore structurally never receives an incoming
+            // edge, regardless of real usage - it would always look "dead" in dead-code, even for an
+            // actively-read/written property. The property node's own OperationWalker.Walk call
+            // already covers explicit accessor bodies (MemberBodyLocator walks property.GetMethod/
+            // SetMethod), so nothing is lost by not giving the accessors their own nodes.
+            IMethodSymbol method => method.MethodKind is MethodKind.Ordinary or MethodKind.Constructor,
             IPropertySymbol => true,
             IFieldSymbol => true,
             _ => false,
