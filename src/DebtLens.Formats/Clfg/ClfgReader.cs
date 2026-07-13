@@ -44,8 +44,9 @@ public static class ClfgReader
         var entrypoints = await ReadEntryAsync<List<Entrypoint>>(archive, "entrypoints.json", cancellationToken).ConfigureAwait(false) ?? [];
         var packages = await ReadEntryAsync<List<PackageRef>>(archive, "packages.json", cancellationToken).ConfigureAwait(false) ?? [];
         var components = await ReadEntryAsync<List<Component>>(archive, "components.json", cancellationToken).ConfigureAwait(false) ?? [];
+        var satdFindings = await ReadEntryAsync<List<SatdFinding>>(archive, "satd.json", cancellationToken).ConfigureAwait(false) ?? [];
 
-        return (manifest, new ClfgGraph(nodes, edges, branches, entrypoints, packages, components));
+        return (manifest, new ClfgGraph(nodes, edges, branches, entrypoints, packages, components, satdFindings));
     }
 
     private static void EnsureSupportedSchemaVersion(string schemaVersion)

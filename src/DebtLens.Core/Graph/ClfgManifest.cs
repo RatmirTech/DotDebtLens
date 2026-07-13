@@ -33,11 +33,9 @@ public sealed record ClfgManifestInput(
 public static class ClfgSchema
 {
     /// <summary>
-    /// 1.1.0 (ROADMAP-post-mvp.md train 0.2): additive-only minor bump over the frozen 1.0.0 MVP
-    /// contract - new optional Node.assembly/Edge.certainty fields, a new components.json file, and
-    /// usesPackage edges now actually populated. A 1.0 reader ignores all of it (skill §8: unknown
-    /// minor fields/files are always safe to ignore); this reader/writer pair only ever needs to
-    /// reject a future incompatible *major* bump.
+    /// 1.2.0 (ROADMAP-post-mvp.md train 0.3): additive-only minor bump. New optional
+    /// NodeMetrics.churn{30,90,365}, new satd.json file (SATD comment findings), new SARIF rules
+    /// DL0004 CyclicDependency and DL0005 Satd. A 1.1/1.0 reader ignores all of it (skill §8).
     /// </summary>
-    public const string Version = "1.1.0";
+    public const string Version = "1.2.0";
 }

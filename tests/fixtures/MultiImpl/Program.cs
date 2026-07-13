@@ -30,4 +30,4 @@ dispatcher.Broadcast("hello");
 
 // IAuditLogger has no DI registration at all - AuditingService.Log resolves via CHA/RTA fallback.
 var auditing = provider.GetRequiredService<AuditingService>();
-Bootstrap.Run(provider, auditing);
+await Bootstrap.RunAsync(provider, auditing, provider.GetRequiredService<MediatR.IMediator>());

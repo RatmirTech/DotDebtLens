@@ -25,6 +25,11 @@ debtlens obsolete-report                        # инвентаризация [
 debtlens package-impact --package <Id>          # кто использует пакет + послойный план удаления
 debtlens exclusive --roots <id1,id2,...>        # что освободится, если удалить именно эти entrypoint'ы
 debtlens diff old.clfg.zip new.clfg.zip         # дельта узлов/рёбер/dead-code между двумя отчётами
+debtlens satd                                   # TODO/FIXME/HACK-комментарии, привязанные к символам
+debtlens obsolete-cascade --root <id> --reason "..."  # changeset.json: что пометить [Obsolete] вместе с root (только dry-run)
+debtlens apply changeset.json                   # превью changeset'а (только dry-run — файлы не меняются)
+debtlens ai-report --changeset changeset.json   # самодостаточный контекст изменения для агента/тикета
+debtlens gate --policy policy.json              # CI-гейт: пороги + ratchet-baseline, exit code 1 при провале
 debtlens analyze --help                         # полный список опций каждой команды: --help на любой команде
 ```
 

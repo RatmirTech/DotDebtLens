@@ -1,3 +1,4 @@
+using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MultiImpl;
@@ -7,12 +8,16 @@ namespace MultiImpl;
 // GetRequiredService<IClock>() service-locator call actually land in the graph.
 public static class Bootstrap
 {
-    public static void Run(IServiceProvider provider, AuditingService auditing)
+    public static async Task RunAsync(IServiceProvider provider, AuditingService auditing, IMediator mediator)
     {
         _ = new FileAuditLogger();
         auditing.RecordBroadcast("hello");
 
         var clock = provider.GetRequiredService<IClock>();
         Console.WriteLine(clock.GetUtcNow());
+
+        // TODO: replace with a real health check once the ops runbook lands (task 41).
+        await mediator.Send(new PingRequest());
+        await mediator.Publish(new PingedNotification());
     }
 }

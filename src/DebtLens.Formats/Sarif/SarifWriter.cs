@@ -1,4 +1,6 @@
+using CoreComponent = DebtLens.Core.Graph.Component;
 using CoreNode = DebtLens.Core.Graph.Node;
+using CoreSatdFinding = DebtLens.Core.Graph.SatdFinding;
 using SarifLocation = Microsoft.CodeAnalysis.Sarif.Location;
 using Microsoft.CodeAnalysis.Sarif;
 
@@ -7,7 +9,8 @@ namespace DebtLens.Formats.Sarif;
 /// <summary>
 /// findings.sarif (skill §7, mvp-cli.md §2.4 step 8 - written alongside clfg.zip by every `analyze`
 /// run, not by `dead-code`). Rules: DL0001 DeadCode, DL0002 ReachableOnlyFromTests, DL0003
-/// ObsoleteWithConsumers. `result.properties.nodeId` is the graph join key for the UI (skill §7).
+/// ObsoleteWithConsumers, DL0004 CyclicDependency (ROADMAP-post-mvp.md 0.2), DL0005 Satd
+/// (ROADMAP-post-mvp.md 0.3). `result.properties.nodeId` is the graph join key for the UI (skill §7).
 ///
 /// Confidence/keep-tags come in as primitives (Confidence enum lives in DebtLens.Reachability, which
 /// Formats must not reference - Formats is infrastructure, reachable only from Application per the
@@ -22,9 +25,11 @@ public static class SarifWriter
         string toolVersion,
         IReadOnlyList<SarifDeadCodeEntry> deadCode,
         IReadOnlyList<CoreNode> reachableOnlyFromTests,
-        IReadOnlyList<SarifObsoleteEntry> obsoleteWithConsumers)
+        IReadOnlyList<SarifObsoleteEntry> obsoleteWithConsumers,
+        IReadOnlyList<CoreComponent>? cycles = null,
+        IReadOnlyList<CoreSatdFinding>? satdFindings = null)
     {
-        var log = BuildLog(toolVersion, deadCode, reachableOnlyFromTests, obsoleteWithConsumers);
+        var log = BuildLog(toolVersion, deadCode, reachableOnlyFromTests, obsoleteWithConsumers, cycles ?? [], satdFindings ?? []);
         using var stream = new MemoryStream();
         log.Save(stream);
         return StripBom(System.Text.Encoding.UTF8.GetString(stream.ToArray()));
@@ -36,9 +41,11 @@ public static class SarifWriter
         IReadOnlyList<SarifDeadCodeEntry> deadCode,
         IReadOnlyList<CoreNode> reachableOnlyFromTests,
         IReadOnlyList<SarifObsoleteEntry> obsoleteWithConsumers,
+        IReadOnlyList<CoreComponent> cycles,
+        IReadOnlyList<CoreSatdFinding> satdFindings,
         CancellationToken cancellationToken)
     {
-        var log = BuildLog(toolVersion, deadCode, reachableOnlyFromTests, obsoleteWithConsumers);
+        var log = BuildLog(toolVersion, deadCode, reachableOnlyFromTests, obsoleteWithConsumers, cycles, satdFindings);
 
         var directory = Path.GetDirectoryName(Path.GetFullPath(path));
         if (!string.IsNullOrEmpty(directory))
@@ -77,7 +84,9 @@ public static class SarifWriter
         string toolVersion,
         IReadOnlyList<SarifDeadCodeEntry> deadCode,
         IReadOnlyList<CoreNode> reachableOnlyFromTests,
-        IReadOnlyList<SarifObsoleteEntry> obsoleteWithConsumers)
+        IReadOnlyList<SarifObsoleteEntry> obsoleteWithConsumers,
+        IReadOnlyList<CoreComponent> cycles,
+        IReadOnlyList<CoreSatdFinding> satdFindings)
     {
         var results = new List<Result>();
 
@@ -123,6 +132,39 @@ public static class SarifWriter
             results.Add(result);
         }
 
+        foreach (var component in cycles.Where(c => c.Level is DebtLens.Core.Graph.ComponentLevel.Type or DebtLens.Core.Graph.ComponentLevel.Project))
+        {
+            var result = new Result
+            {
+                RuleId = "DL0004",
+                Level = FailureLevel.Warning,
+                Message = new Message { Text = $"{component.Level} cycle: {string.Join(" -> ", component.Members)} -> (back to start)." },
+                Locations = [],
+            };
+            result.SetProperty("componentId", component.Id);
+            result.SetProperty("level", component.Level);
+            result.SetProperty("members", component.Members);
+            results.Add(result);
+        }
+
+        foreach (var finding in satdFindings)
+        {
+            var result = new Result
+            {
+                RuleId = "DL0005",
+                Level = FailureLevel.Note,
+                Message = new Message { Text = $"{finding.Pattern}: {finding.Text}" },
+                Locations = [BuildLocation(finding.Location)],
+            };
+            if (finding.NodeId is not null)
+            {
+                result.SetProperty("nodeId", finding.NodeId);
+            }
+
+            result.SetProperty("pattern", finding.Pattern);
+            results.Add(result);
+        }
+
         var run = new Run
         {
             Tool = new Tool
@@ -137,6 +179,8 @@ public static class SarifWriter
                         new ReportingDescriptor { Id = "DL0001", Name = "DeadCode", ShortDescription = new MultiformatMessageString { Text = "Symbol is unreachable from any known entry point." } },
                         new ReportingDescriptor { Id = "DL0002", Name = "ReachableOnlyFromTests", ShortDescription = new MultiformatMessageString { Text = "Symbol is reachable only from test code." } },
                         new ReportingDescriptor { Id = "DL0003", Name = "ObsoleteWithConsumers", ShortDescription = new MultiformatMessageString { Text = "[Obsolete] symbol still has active consumers." } },
+                        new ReportingDescriptor { Id = "DL0004", Name = "CyclicDependency", ShortDescription = new MultiformatMessageString { Text = "Type or project-level circular dependency." } },
+                        new ReportingDescriptor { Id = "DL0005", Name = "Satd", ShortDescription = new MultiformatMessageString { Text = "Self-admitted technical debt comment (TODO/FIXME/HACK/...)." } },
                     ],
                 },
             },
@@ -154,20 +198,17 @@ public static class SarifWriter
     private static SarifLocation BuildLocation(CoreNode node)
     {
         var site = node.Locations.Count > 0 ? node.Locations[0] : null;
-        if (site is null)
-        {
-            return new SarifLocation();
-        }
-
-        return new SarifLocation
-        {
-            PhysicalLocation = new PhysicalLocation
-            {
-                ArtifactLocation = new ArtifactLocation { Uri = new Uri(site.File, UriKind.Relative) },
-                Region = new Region { StartLine = site.Line },
-            },
-        };
+        return site is null ? new SarifLocation() : BuildLocation(site);
     }
+
+    private static SarifLocation BuildLocation(DebtLens.Core.Graph.Location site) => new()
+    {
+        PhysicalLocation = new PhysicalLocation
+        {
+            ArtifactLocation = new ArtifactLocation { Uri = new Uri(site.File, UriKind.Relative) },
+            Region = new Region { StartLine = site.Line },
+        },
+    };
 }
 
 public sealed record SarifDeadCodeEntry(CoreNode Node, string Confidence, IReadOnlyList<string> KeptBy);

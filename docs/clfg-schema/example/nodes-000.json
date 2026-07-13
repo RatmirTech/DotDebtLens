@@ -22,7 +22,10 @@
     },
     "metrics": {
       "loc": 18,
-      "cyclomatic": 4
+      "cyclomatic": 4,
+      "churn30": null,
+      "churn90": null,
+      "churn365": null
     },
     "accessibility": "public",
     "snippet": null,
@@ -48,7 +51,10 @@
     },
     "metrics": {
       "loc": 18,
-      "cyclomatic": 4
+      "cyclomatic": 4,
+      "churn30": null,
+      "churn90": null,
+      "churn365": null
     },
     "accessibility": "public",
     "snippet": null,
@@ -74,7 +80,10 @@
     },
     "metrics": {
       "loc": 18,
-      "cyclomatic": 4
+      "cyclomatic": 4,
+      "churn30": null,
+      "churn90": null,
+      "churn365": null
     },
     "accessibility": "public",
     "snippet": null,
@@ -100,7 +109,10 @@
     },
     "metrics": {
       "loc": 18,
-      "cyclomatic": 4
+      "cyclomatic": 4,
+      "churn30": null,
+      "churn90": null,
+      "churn365": null
     },
     "accessibility": "public",
     "snippet": null,
@@ -126,7 +138,10 @@
     },
     "metrics": {
       "loc": 18,
-      "cyclomatic": 4
+      "cyclomatic": 4,
+      "churn30": null,
+      "churn90": null,
+      "churn365": null
     },
     "accessibility": "public",
     "snippet": null,

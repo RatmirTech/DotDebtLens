@@ -21,6 +21,11 @@ public static class DependencyInjection
         services.AddSingleton<PackageImpactUseCase>();
         services.AddSingleton<ExclusiveUseCase>();
         services.AddSingleton<DiffUseCase>();
+        services.AddSingleton<SatdUseCase>();
+        services.AddSingleton<ObsoleteCascadeUseCase>();
+        services.AddSingleton<ApplyUseCase>();
+        services.AddSingleton<AiReportUseCase>();
+        services.AddSingleton<GateUseCase>();
         return services;
     }
 }

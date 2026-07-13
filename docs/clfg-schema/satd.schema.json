@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://debtlens.dev/schema/clfg/v1/satd.schema.json",
+  "title": "CLFG 1.2 SATD finding (satd.json)",
+  "description": "One self-admitted-technical-debt comment (TODO/FIXME/HACK/XXX/временно by default).",
+  "type": "object",
+  "required": ["nodeId", "project", "pattern", "text", "location"],
+  "additionalProperties": true,
+  "properties": {
+    "nodeId": {
+      "type": ["string", "null"],
+      "description": "The nearest enclosing member/type's id, or null if the comment sits outside any declaration (file header, using block)."
+    },
+    "project": { "type": "string" },
+    "pattern": { "type": "string" },
+    "text": { "type": "string" },
+    "location": {
+      "type": "object",
+      "required": ["file", "line"],
+      "properties": {
+        "file": { "type": "string" },
+        "line": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

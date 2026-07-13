@@ -1,8 +1,10 @@
+using DebtLens.Analysis.Churn;
 using DebtLens.Analysis.Di;
 using DebtLens.Analysis.Entrypoints;
 using DebtLens.Analysis.Graph;
 using DebtLens.Analysis.KeepHeuristics;
 using DebtLens.Analysis.Packages;
+using DebtLens.Analysis.Satd;
 using DebtLens.Analysis.Walkers;
 using DebtLens.Core.Graph;
 using DebtLens.Core.Summary;
@@ -141,6 +143,8 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
             walkableProjects.Select(p => p.Compilation).ToList(),
             cancellationToken).ConfigureAwait(false);
 
+        var mediatREdges = await MediatRLinker.LinkAsync(loaded.Solution, walkableProjects, cancellationToken).ConfigureAwait(false);
+
         var mergedNodes = MergeNodeTags(
             [.. raw.Nodes, .. diResult.StubNodes, .. entrypointResult.ExtraNodes],
             entrypointResult.NodeTagsToAdd,
@@ -154,12 +158,22 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
             walkableProjectInfos.Select(p => (p.Project.Name, Path.GetDirectoryName(p.Project.FilePath) ?? solutionDirectory)).ToList(),
             raw.PackageUsageSites);
 
+        var satdPatterns = request.SatdPatterns ?? SatdScanner.DefaultPatterns;
+        var satdFindings = walkableProjects
+            .SelectMany(p => SatdScanner.Scan(p.Compilation, p.ProjectName, solutionDirectory, satdPatterns))
+            .ToList();
+
+        var nodesWithChurn = request.IncludeChurn
+            ? MergeChurn(mergedNodes, await GitChurnScanner.ScanAsync(solutionDirectory, cancellationToken).ConfigureAwait(false))
+            : mergedNodes;
+
         var graph = new ClfgGraph(
-            mergedNodes,
-            [.. raw.Edges, .. linkedEdges, .. entrypointResult.ExtraEdges, .. packageEdges],
+            nodesWithChurn,
+            [.. raw.Edges, .. linkedEdges, .. mediatREdges, .. entrypointResult.ExtraEdges, .. packageEdges],
             raw.Branches,
             entrypointResult.Entrypoints,
-            packages);
+            packages,
+            SatdFindings: satdFindings);
 
         graph = graph with { Components = SccComputer.Compute(graph) };
 
@@ -229,6 +243,30 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
         return result;
     }
 
+    /// <summary>ROADMAP-post-mvp.md 0.3: only Method/Property nodes carry Metrics at all (skill §3) - churn is keyed by the node's PRIMARY (first) location's file, matching how ComputeMetrics/BuildNode already treat a node's declaration as single-sited for metrics purposes.</summary>
+    private static List<Node> MergeChurn(List<Node> nodes, IReadOnlyDictionary<string, FileChurn> churnByFile)
+    {
+        if (churnByFile.Count == 0)
+        {
+            return [.. nodes];
+        }
+
+        var result = new List<Node>(nodes.Count);
+        foreach (var node in nodes)
+        {
+            var file = node.Locations.Count > 0 ? node.Locations[0].File : null;
+            if (node.Metrics is null || file is null || !churnByFile.TryGetValue(file, out var churn))
+            {
+                result.Add(node);
+                continue;
+            }
+
+            result.Add(node with { Metrics = node.Metrics with { Churn30 = churn.Changes30, Churn90 = churn.Changes90, Churn365 = churn.Changes365 } });
+        }
+
+        return result;
+    }
+
     /// <summary>ROADMAP-post-mvp.md 0.2 item 8 (DLW011): two distinct symbols from different assemblies whose doc-comment ID collides - Node.assembly lets a human tell them apart, but a one-time warning still surfaces the ambiguity rather than merging them silently (see docs/limitations.md - full uniqueness is format-2.0 scope).</summary>
     private static void DetectAmbiguousDocIds(IReadOnlyList<Node> nodes, List<AnalysisWarning> warnings, IAnalysisProgress progress)
     {
@@ -266,7 +304,7 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
             .Select(n => new SarifObsoleteEntry(n, consumersByNodeId[n.Id]))
             .ToList();
 
-        await SarifWriter.WriteAsync(path, ToolVersion.Current, deadCodeEntries, reachability.ReachableOnlyFromTests, obsoleteWithConsumers, cancellationToken)
+        await SarifWriter.WriteAsync(path, ToolVersion.Current, deadCodeEntries, reachability.ReachableOnlyFromTests, obsoleteWithConsumers, graph.Components, graph.SatdFindings, cancellationToken)
             .ConfigureAwait(false);
     }
 

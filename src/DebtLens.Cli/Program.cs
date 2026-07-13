@@ -24,6 +24,11 @@ internal static class Program
         var packageImpactUseCase = serviceProvider.GetRequiredService<PackageImpactUseCase>();
         var exclusiveUseCase = serviceProvider.GetRequiredService<ExclusiveUseCase>();
         var diffUseCase = serviceProvider.GetRequiredService<DiffUseCase>();
+        var satdUseCase = serviceProvider.GetRequiredService<SatdUseCase>();
+        var obsoleteCascadeUseCase = serviceProvider.GetRequiredService<ObsoleteCascadeUseCase>();
+        var applyUseCase = serviceProvider.GetRequiredService<ApplyUseCase>();
+        var aiReportUseCase = serviceProvider.GetRequiredService<AiReportUseCase>();
+        var gateUseCase = serviceProvider.GetRequiredService<GateUseCase>();
 
         var rootCommand = new RootCommand("debtlens — static technical-debt analysis for .NET solutions.")
         {
@@ -34,6 +39,11 @@ internal static class Program
             PackageImpactCommand.Build(packageImpactUseCase, console),
             ExclusiveCommand.Build(exclusiveUseCase, console),
             DiffCommand.Build(diffUseCase, console),
+            SatdCommand.Build(satdUseCase, console),
+            ObsoleteCascadeCommand.Build(obsoleteCascadeUseCase, console),
+            ApplyCommand.Build(applyUseCase, console),
+            AiReportCommand.Build(aiReportUseCase, console),
+            GateCommand.Build(gateUseCase, console),
         };
 
         var configuration = new InvocationConfiguration
