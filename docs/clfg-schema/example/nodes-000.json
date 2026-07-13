@@ -29,7 +29,8 @@
     },
     "accessibility": "public",
     "snippet": null,
-    "assembly": null
+    "assembly": null,
+    "evidence": []
   },
   {
     "id": "M:Shop.Core.IOrderRepository.Get(System.Guid)",
@@ -58,7 +59,8 @@
     },
     "accessibility": "public",
     "snippet": null,
-    "assembly": null
+    "assembly": null,
+    "evidence": []
   },
   {
     "id": "M:Shop.Core.IOrderService.Get(System.Guid)",
@@ -87,7 +89,8 @@
     },
     "accessibility": "public",
     "snippet": null,
-    "assembly": null
+    "assembly": null,
+    "evidence": []
   },
   {
     "id": "M:Shop.Core.OrderRepository.Get(System.Guid)",
@@ -116,7 +119,8 @@
     },
     "accessibility": "public",
     "snippet": null,
-    "assembly": null
+    "assembly": null,
+    "evidence": []
   },
   {
     "id": "M:Shop.Core.OrderService.Get(System.Guid)",
@@ -145,6 +149,7 @@
     },
     "accessibility": "public",
     "snippet": null,
-    "assembly": null
+    "assembly": null,
+    "evidence": []
   }
 ]

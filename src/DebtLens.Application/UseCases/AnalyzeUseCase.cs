@@ -1,6 +1,7 @@
 using DebtLens.Analysis.Churn;
 using DebtLens.Analysis.Di;
 using DebtLens.Analysis.Entrypoints;
+using DebtLens.Analysis.FeatureFlags;
 using DebtLens.Analysis.Graph;
 using DebtLens.Analysis.KeepHeuristics;
 using DebtLens.Analysis.Packages;
@@ -167,13 +168,17 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
             ? MergeChurn(mergedNodes, await GitChurnScanner.ScanAsync(solutionDirectory, cancellationToken).ConfigureAwait(false))
             : mergedNodes;
 
+        var featureFlags = ComputeFeatureFlags(
+            FeatureFlagScanner.ScanCodeGates(walkableProjects), FeatureFlagScanner.ScanAppsettingsMatrix(solutionDirectory));
+
         var graph = new ClfgGraph(
             nodesWithChurn,
             [.. raw.Edges, .. linkedEdges, .. mediatREdges, .. entrypointResult.ExtraEdges, .. packageEdges],
             raw.Branches,
             entrypointResult.Entrypoints,
             packages,
-            SatdFindings: satdFindings);
+            SatdFindings: satdFindings,
+            FeatureFlags: featureFlags);
 
         graph = graph with { Components = SccComputer.Compute(graph) };
 
@@ -267,6 +272,31 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
         return result;
     }
 
+    /// <summary>ROADMAP-post-mvp.md 0.4: one FeatureFlag record per distinct flag name found gated in code, cross-referenced against the appsettings matrix for a verdict.</summary>
+    private static List<FeatureFlag> ComputeFeatureFlags(
+        IReadOnlyList<FeatureFlagGate> gates, IReadOnlyDictionary<string, Dictionary<string, bool>> matrix)
+    {
+        return gates
+            .GroupBy(g => g.FlagName, StringComparer.Ordinal)
+            .Select(group =>
+            {
+                var environmentValues = matrix.GetValueOrDefault(group.Key, new Dictionary<string, bool>(StringComparer.Ordinal));
+                var distinctValues = environmentValues.Values.Distinct().Count();
+                var verdict = environmentValues.Count == 0
+                    ? FeatureFlagVerdict.Undefined
+                    : distinctValues > 1 ? FeatureFlagVerdict.ActiveToggle : FeatureFlagVerdict.Constant;
+
+                return new FeatureFlag(
+                    group.Key,
+                    verdict,
+                    [FeatureFlagConsumer.CodeGate],
+                    environmentValues,
+                    group.Select(g => g.GateNodeId).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToList());
+            })
+            .OrderBy(f => f.Name, StringComparer.Ordinal)
+            .ToList();
+    }
+
     /// <summary>ROADMAP-post-mvp.md 0.2 item 8 (DLW011): two distinct symbols from different assemblies whose doc-comment ID collides - Node.assembly lets a human tell them apart, but a one-time warning still surfaces the ambiguity rather than merging them silently (see docs/limitations.md - full uniqueness is format-2.0 scope).</summary>
     private static void DetectAmbiguousDocIds(IReadOnlyList<Node> nodes, List<AnalysisWarning> warnings, IAnalysisProgress progress)
     {
@@ -304,7 +334,13 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
             .Select(n => new SarifObsoleteEntry(n, consumersByNodeId[n.Id]))
             .ToList();
 
-        await SarifWriter.WriteAsync(path, ToolVersion.Current, deadCodeEntries, reachability.ReachableOnlyFromTests, obsoleteWithConsumers, graph.Components, graph.SatdFindings, cancellationToken)
+        var staleEndpoints = StalenessEngine.ComputeStaleEndpoints(graph)
+            .Select(f => new SarifStaleEndpointEntry(f.Node, f.Reasons))
+            .ToList();
+
+        await SarifWriter.WriteAsync(
+            path, ToolVersion.Current, deadCodeEntries, reachability.ReachableOnlyFromTests, obsoleteWithConsumers,
+            graph.Components, graph.SatdFindings, staleEndpoints, graph.FeatureFlags, cancellationToken)
             .ConfigureAwait(false);
     }
 

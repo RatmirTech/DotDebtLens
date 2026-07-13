@@ -1,4 +1,5 @@
 using CoreComponent = DebtLens.Core.Graph.Component;
+using CoreFeatureFlag = DebtLens.Core.Graph.FeatureFlag;
 using CoreNode = DebtLens.Core.Graph.Node;
 using CoreSatdFinding = DebtLens.Core.Graph.SatdFinding;
 using SarifLocation = Microsoft.CodeAnalysis.Sarif.Location;
@@ -9,12 +10,13 @@ namespace DebtLens.Formats.Sarif;
 /// <summary>
 /// findings.sarif (skill §7, mvp-cli.md §2.4 step 8 - written alongside clfg.zip by every `analyze`
 /// run, not by `dead-code`). Rules: DL0001 DeadCode, DL0002 ReachableOnlyFromTests, DL0003
-/// ObsoleteWithConsumers, DL0004 CyclicDependency (ROADMAP-post-mvp.md 0.2), DL0005 Satd
-/// (ROADMAP-post-mvp.md 0.3). `result.properties.nodeId` is the graph join key for the UI (skill §7).
+/// ObsoleteWithConsumers, DL0004 CyclicDependency (ROADMAP-post-mvp.md 0.2), DL0005 Satd, DL0006
+/// StaleEndpoint, DL0007 StaleFeatureFlag (ROADMAP-post-mvp.md 0.3/0.4). `result.properties.nodeId`
+/// is the graph join key for the UI (skill §7).
 ///
-/// Confidence/keep-tags come in as primitives (Confidence enum lives in DebtLens.Reachability, which
-/// Formats must not reference - Formats is infrastructure, reachable only from Application per the
-/// layer rules; Application converts before calling this).
+/// Confidence/keep-tags/staleness-reasons come in as primitives (Confidence/StalenessFinding live in
+/// DebtLens.Reachability, which Formats must not reference - Formats is infrastructure, reachable
+/// only from Application per the layer rules; Application converts before calling this).
 /// </summary>
 public static class SarifWriter
 {
@@ -27,9 +29,11 @@ public static class SarifWriter
         IReadOnlyList<CoreNode> reachableOnlyFromTests,
         IReadOnlyList<SarifObsoleteEntry> obsoleteWithConsumers,
         IReadOnlyList<CoreComponent>? cycles = null,
-        IReadOnlyList<CoreSatdFinding>? satdFindings = null)
+        IReadOnlyList<CoreSatdFinding>? satdFindings = null,
+        IReadOnlyList<SarifStaleEndpointEntry>? staleEndpoints = null,
+        IReadOnlyList<CoreFeatureFlag>? featureFlags = null)
     {
-        var log = BuildLog(toolVersion, deadCode, reachableOnlyFromTests, obsoleteWithConsumers, cycles ?? [], satdFindings ?? []);
+        var log = BuildLog(toolVersion, deadCode, reachableOnlyFromTests, obsoleteWithConsumers, cycles ?? [], satdFindings ?? [], staleEndpoints ?? [], featureFlags ?? []);
         using var stream = new MemoryStream();
         log.Save(stream);
         return StripBom(System.Text.Encoding.UTF8.GetString(stream.ToArray()));
@@ -43,9 +47,11 @@ public static class SarifWriter
         IReadOnlyList<SarifObsoleteEntry> obsoleteWithConsumers,
         IReadOnlyList<CoreComponent> cycles,
         IReadOnlyList<CoreSatdFinding> satdFindings,
+        IReadOnlyList<SarifStaleEndpointEntry> staleEndpoints,
+        IReadOnlyList<CoreFeatureFlag> featureFlags,
         CancellationToken cancellationToken)
     {
-        var log = BuildLog(toolVersion, deadCode, reachableOnlyFromTests, obsoleteWithConsumers, cycles, satdFindings);
+        var log = BuildLog(toolVersion, deadCode, reachableOnlyFromTests, obsoleteWithConsumers, cycles, satdFindings, staleEndpoints, featureFlags);
 
         var directory = Path.GetDirectoryName(Path.GetFullPath(path));
         if (!string.IsNullOrEmpty(directory))
@@ -86,7 +92,9 @@ public static class SarifWriter
         IReadOnlyList<CoreNode> reachableOnlyFromTests,
         IReadOnlyList<SarifObsoleteEntry> obsoleteWithConsumers,
         IReadOnlyList<CoreComponent> cycles,
-        IReadOnlyList<CoreSatdFinding> satdFindings)
+        IReadOnlyList<CoreSatdFinding> satdFindings,
+        IReadOnlyList<SarifStaleEndpointEntry> staleEndpoints,
+        IReadOnlyList<CoreFeatureFlag> featureFlags)
     {
         var results = new List<Result>();
 
@@ -165,6 +173,35 @@ public static class SarifWriter
             results.Add(result);
         }
 
+        foreach (var entry in staleEndpoints)
+        {
+            var result = new Result
+            {
+                RuleId = "DL0006",
+                Level = FailureLevel.Warning,
+                Message = new Message { Text = $"'{entry.Node.Name}' looks stale: {string.Join("; ", entry.Reasons)}." },
+                Locations = [BuildLocation(entry.Node)],
+            };
+            result.SetProperty("nodeId", entry.Node.Id);
+            result.SetProperty("reasons", entry.Reasons);
+            results.Add(result);
+        }
+
+        foreach (var flag in featureFlags.Where(f => f.Verdict == DebtLens.Core.Graph.FeatureFlagVerdict.Constant))
+        {
+            var result = new Result
+            {
+                RuleId = "DL0007",
+                Level = FailureLevel.Note,
+                Message = new Message { Text = $"Feature flag '{flag.Name}' has the same value in every known environment - a candidate for deletion." },
+                Locations = [],
+            };
+            result.SetProperty("flagName", flag.Name);
+            result.SetProperty("environmentValues", flag.EnvironmentValues);
+            result.SetProperty("gateNodeIds", flag.GateNodeIds);
+            results.Add(result);
+        }
+
         var run = new Run
         {
             Tool = new Tool
@@ -181,6 +218,8 @@ public static class SarifWriter
                         new ReportingDescriptor { Id = "DL0003", Name = "ObsoleteWithConsumers", ShortDescription = new MultiformatMessageString { Text = "[Obsolete] symbol still has active consumers." } },
                         new ReportingDescriptor { Id = "DL0004", Name = "CyclicDependency", ShortDescription = new MultiformatMessageString { Text = "Type or project-level circular dependency." } },
                         new ReportingDescriptor { Id = "DL0005", Name = "Satd", ShortDescription = new MultiformatMessageString { Text = "Self-admitted technical debt comment (TODO/FIXME/HACK/...)." } },
+                        new ReportingDescriptor { Id = "DL0006", Name = "StaleEndpoint", ShortDescription = new MultiformatMessageString { Text = "HTTP endpoint is statically isolated, has zero recent traffic, and was manually confirmed stale." } },
+                        new ReportingDescriptor { Id = "DL0007", Name = "StaleFeatureFlag", ShortDescription = new MultiformatMessageString { Text = "Feature flag has the same value in every known environment." } },
                     ],
                 },
             },
@@ -214,3 +253,5 @@ public static class SarifWriter
 public sealed record SarifDeadCodeEntry(CoreNode Node, string Confidence, IReadOnlyList<string> KeptBy);
 
 public sealed record SarifObsoleteEntry(CoreNode Node, IReadOnlyList<string> Consumers);
+
+public sealed record SarifStaleEndpointEntry(CoreNode Node, IReadOnlyList<string> Reasons);

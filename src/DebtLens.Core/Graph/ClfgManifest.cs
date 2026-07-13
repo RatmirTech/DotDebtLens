@@ -33,9 +33,10 @@ public sealed record ClfgManifestInput(
 public static class ClfgSchema
 {
     /// <summary>
-    /// 1.2.0 (ROADMAP-post-mvp.md train 0.3): additive-only minor bump. New optional
-    /// NodeMetrics.churn{30,90,365}, new satd.json file (SATD comment findings), new SARIF rules
-    /// DL0004 CyclicDependency and DL0005 Satd. A 1.1/1.0 reader ignores all of it (skill §8).
+    /// 1.3.0 (ROADMAP-post-mvp.md train 0.4): additive-only minor bump. New Node.evidence[]
+    /// (provenance static/manual/runtime/spike, written by `analyze` and appended to by
+    /// `import-usage`/`merge-annotations`), new feature-flags.json, new SARIF rules DL0006
+    /// StaleEndpoint and DL0007 StaleFeatureFlag. A 1.2/1.1/1.0 reader ignores all of it (skill §8).
     /// </summary>
-    public const string Version = "1.2.0";
+    public const string Version = "1.3.0";
 }

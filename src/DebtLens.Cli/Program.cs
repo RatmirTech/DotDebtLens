@@ -29,6 +29,10 @@ internal static class Program
         var applyUseCase = serviceProvider.GetRequiredService<ApplyUseCase>();
         var aiReportUseCase = serviceProvider.GetRequiredService<AiReportUseCase>();
         var gateUseCase = serviceProvider.GetRequiredService<GateUseCase>();
+        var importUsageUseCase = serviceProvider.GetRequiredService<ImportUsageUseCase>();
+        var mergeAnnotationsUseCase = serviceProvider.GetRequiredService<MergeAnnotationsUseCase>();
+        var staleUseCase = serviceProvider.GetRequiredService<StaleUseCase>();
+        var featureFlagsUseCase = serviceProvider.GetRequiredService<FeatureFlagsUseCase>();
 
         var rootCommand = new RootCommand("debtlens — static technical-debt analysis for .NET solutions.")
         {
@@ -44,6 +48,10 @@ internal static class Program
             ApplyCommand.Build(applyUseCase, console),
             AiReportCommand.Build(aiReportUseCase, console),
             GateCommand.Build(gateUseCase, console),
+            ImportUsageCommand.Build(importUsageUseCase, console),
+            MergeAnnotationsCommand.Build(mergeAnnotationsUseCase, console),
+            StaleCommand.Build(staleUseCase, console),
+            FeatureFlagsCommand.Build(featureFlagsUseCase, console),
         };
 
         var configuration = new InvocationConfiguration

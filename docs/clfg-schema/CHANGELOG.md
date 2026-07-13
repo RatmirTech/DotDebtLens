@@ -4,6 +4,34 @@ Every entry here corresponds to a schema-affecting PR under the procedure in
 skills/debtlens-clfg-format/SKILL.md §8: schema PR → golden regeneration (`tools/update-golden.sh`)
 → `format-change` issue for the UI repo → green contract tests on both sides.
 
+## 1.3.0 - ROADMAP-post-mvp.md train 0.4 ("Evidence и фича-флаги")
+
+Additive-only minor bump.
+
+- **`Node.evidence[]`**: a list of facts about the node, each tagged with provenance
+  (`static`/`manual`/`runtime`/`spike`). `analyze` itself leaves this empty in this build (no
+  "static" evidence is auto-populated - dead-code confidence/keep-tags already cover that ground via
+  SARIF/tags, duplicating it as Evidence would just be noise); `import-usage` appends `runtime`
+  evidence, `merge-annotations` appends `manual` evidence. Nothing is ever removed automatically.
+- **New file `feature-flags.json`**: one entry per distinct flag name found gated by an
+  `IsEnabled`/`IsEnabledAsync` call anywhere in the solution, cross-referenced against every
+  `appsettings*.json` file's `FeatureManagement`/`Features` section. Verdict is `undefined` (no
+  appsettings file mentions it), `constant` (every environment that defines it agrees), or
+  `active-toggle` (at least two disagree) - deliberately not the roadmap's fuller
+  dead-by-flag/stale vocabulary, which needs usage/time evidence this build doesn't compute here
+  (see docs/limitations.md). Also surfaced in findings.sarif as **DL0007 StaleFeatureFlag** for
+  `constant`-verdict flags.
+- **findings.sarif DL0006 StaleEndpoint**: a conjunction of three independent signals - statically
+  isolated (zero incoming edges) AND zero recent runtime traffic AND manually confirmed
+  stale-candidate. Any one or two alone is deliberately not enough.
+- **New CLI**: `import-usage <usage-file>` (RPS export → runtime evidence on matching HTTP
+  entrypoints), `merge-annotations <annotations-file>` (manual labels/notes → manual evidence),
+  `stale` (re-evaluates DL0006 on demand against whatever evidence a report currently carries),
+  `feature-flags`. `import-usage`/`merge-annotations` are the first commands that rewrite an
+  existing clfg.zip in place (or to `--output`) - unlike `apply`'s deliberate dry-run-only source
+  file boundary, clfg.zip is DebtLens's own artifact, so enriching it in place carries none of that
+  risk.
+
 ## 1.2.0 - ROADMAP-post-mvp.md train 0.3 ("Мутации и CI")
 
 Additive-only minor bump.

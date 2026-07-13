@@ -26,6 +26,10 @@ public static class DependencyInjection
         services.AddSingleton<ApplyUseCase>();
         services.AddSingleton<AiReportUseCase>();
         services.AddSingleton<GateUseCase>();
+        services.AddSingleton<ImportUsageUseCase>();
+        services.AddSingleton<MergeAnnotationsUseCase>();
+        services.AddSingleton<StaleUseCase>();
+        services.AddSingleton<FeatureFlagsUseCase>();
         return services;
     }
 }

@@ -30,6 +30,10 @@ debtlens obsolete-cascade --root <id> --reason "..."  # changeset.json: что �
 debtlens apply changeset.json                   # превью changeset'а (только dry-run — файлы не меняются)
 debtlens ai-report --changeset changeset.json   # самодостаточный контекст изменения для агента/тикета
 debtlens gate --policy policy.json              # CI-гейт: пороги + ratchet-baseline, exit code 1 при провале
+debtlens import-usage usage.json                # RPS-экспорт → runtime-evidence на HTTP entrypoint'ах
+debtlens merge-annotations annotations.json     # ручные пометки (stale-candidate и т.п.) → manual-evidence
+debtlens stale                                  # DL0006: изолирован ∧ 0 трафика ∧ подтверждён вручную
+debtlens feature-flags                          # фича-флаги: verdict undefined/constant/active-toggle
 debtlens analyze --help                         # полный список опций каждой команды: --help на любой команде
 ```
 

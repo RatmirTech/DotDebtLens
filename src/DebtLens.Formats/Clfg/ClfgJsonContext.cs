@@ -21,4 +21,5 @@ namespace DebtLens.Formats.Clfg;
 [JsonSerializable(typeof(List<PackageRef>))]
 [JsonSerializable(typeof(List<Component>))]
 [JsonSerializable(typeof(List<SatdFinding>))]
+[JsonSerializable(typeof(List<FeatureFlag>))]
 internal partial class ClfgJsonContext : JsonSerializerContext;

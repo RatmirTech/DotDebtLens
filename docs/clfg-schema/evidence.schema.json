@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://debtlens.dev/schema/clfg/v1/evidence.schema.json",
+  "title": "CLFG 1.3 Evidence (Node.evidence[])",
+  "description": "One fact about a node, tagged with where it came from.",
+  "type": "object",
+  "required": ["provenance", "kind", "description", "observedAt", "reference"],
+  "additionalProperties": true,
+  "properties": {
+    "provenance": {
+      "type": "string",
+      "enum": ["static", "manual", "runtime", "spike"]
+    },
+    "kind": { "type": "string", "description": "Free text, e.g. \"usage\" (runtime) or a label like \"stale-candidate\" (manual)." },
+    "description": { "type": "string" },
+    "observedAt": { "type": ["string", "null"], "format": "date-time" },
+    "reference": { "type": ["string", "null"], "description": "A URL, ticket id, or author name, depending on provenance." }
+  }
+}

@@ -38,6 +38,7 @@ public static class ClfgWriter
             .OrderBy(f => f.Location.File, StringComparer.Ordinal)
             .ThenBy(f => f.Location.Line)
             .ToList();
+        var sortedFeatureFlags = graph.FeatureFlags.OrderBy(f => f.Name, StringComparer.Ordinal).ToList();
 
         var nodeShards = Chunk(sortedNodes, ShardSize);
         var edgeShards = Chunk(sortedEdges, ShardSize);
@@ -108,6 +109,7 @@ public static class ClfgWriter
             await WriteEntryAsync(archive, "packages.json", sortedPackages, cancellationToken).ConfigureAwait(false);
             await WriteEntryAsync(archive, "components.json", sortedComponents, cancellationToken).ConfigureAwait(false);
             await WriteEntryAsync(archive, "satd.json", sortedSatdFindings, cancellationToken).ConfigureAwait(false);
+            await WriteEntryAsync(archive, "feature-flags.json", sortedFeatureFlags, cancellationToken).ConfigureAwait(false);
         }
 
         File.Move(tempPath, path, overwrite: true);
