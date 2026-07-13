@@ -6,10 +6,13 @@ using Microsoft.CodeAnalysis.FindSymbols;
 namespace DebtLens.Analysis.Di;
 
 /// <summary>
-/// For each call whose target is an interface/abstract method: if DiResolver found registrations,
-/// add viaDi edges to each implementation (alternatives cross-referenced); otherwise fall back to
-/// every implementation found solution-wide via SymbolFinder, tagged dispatch:any (skill
-/// §DiResolver/InterfaceDispatchLinker - "нет — рёбра на все реализации в solution с тегом dispatch:any").
+/// For each call whose target is an interface/abstract method: if DiResolver found registrations, add
+/// viaDi edges to each implementation (alternatives cross-referenced, certainty di-resolved);
+/// otherwise fall back to every implementation found solution-wide via SymbolFinder (class-hierarchy
+/// analysis), graded certainty rta if the implementing type is known to be instantiated somewhere in
+/// the solution (ROADMAP-post-mvp.md 0.2 item 3 - reachable-type analysis) or cha if not (skill
+/// §DiResolver/InterfaceDispatchLinker's original "рёбра на все реализации ... dispatch:any" fallback,
+/// now graded rather than a single flat tag).
 /// </summary>
 public static class InterfaceDispatchLinker
 {
@@ -18,10 +21,24 @@ public static class InterfaceDispatchLinker
         IReadOnlyList<Edge> directEdges,
         IReadOnlyDictionary<string, List<DiRegistration>> diTable,
         IReadOnlySet<string> interfaceOrAbstractMethodIds,
+        IReadOnlySet<string> registeredImplementationTypeIds,
         IReadOnlyList<Compilation> compilations,
         CancellationToken cancellationToken)
     {
         var newEdges = new List<Edge>();
+
+        // RTA set (ROADMAP-post-mvp.md 0.2 item 3): every type the solution is observed to instantiate
+        // somewhere - via `new T()` (References edges OperationWalker already emits) or via a DI
+        // registration's implementation type. A CHA implementation whose declaring type isn't in this
+        // set has no evidence anything ever constructs it.
+        var instantiatedTypeIds = new HashSet<string>(registeredImplementationTypeIds, StringComparer.Ordinal);
+        foreach (var edge in directEdges)
+        {
+            if (edge.Kind == EdgeKind.References)
+            {
+                instantiatedTypeIds.Add(edge.To);
+            }
+        }
 
         var calledTargets = directEdges
             .Where(e => e.Kind == EdgeKind.Calls)
@@ -44,9 +61,10 @@ public static class InterfaceDispatchLinker
                         registration.Lifetime,
                         registration.Conditional,
                         registration.Condition,
-                        alternatives.Where(a => a != registration.ImplementationMethodId).ToList());
+                        alternatives.Where(a => a != registration.ImplementationMethodId).ToList(),
+                        registration.Chain.Count > 0 ? registration.Chain : null);
 
-                    newEdges.Add(new Edge(methodId, registration.ImplementationMethodId, EdgeKind.Calls, registration.Site, [], viaDi, []));
+                    newEdges.Add(new Edge(methodId, registration.ImplementationMethodId, EdgeKind.Calls, registration.Site, [], viaDi, [], EdgeCertainty.DiResolved));
                 }
 
                 continue;
@@ -62,10 +80,15 @@ public static class InterfaceDispatchLinker
             foreach (var implementation in implementations.OfType<IMethodSymbol>())
             {
                 var implementationId = SymbolIdGenerator.GetId(implementation.OriginalDefinition);
-                if (implementationId is not null)
+                if (implementationId is null)
                 {
-                    newEdges.Add(new Edge(methodId, implementationId, EdgeKind.Calls, null, [], null, ["dispatch:any"]));
+                    continue;
                 }
+
+                var declaringTypeId = SymbolIdGenerator.GetId(implementation.ContainingType.OriginalDefinition);
+                var isRta = declaringTypeId is not null && instantiatedTypeIds.Contains(declaringTypeId);
+                var certainty = isRta ? EdgeCertainty.Rta : EdgeCertainty.Cha;
+                newEdges.Add(new Edge(methodId, implementationId, EdgeKind.Calls, null, [], null, [$"dispatch:{certainty}"], certainty));
             }
         }
 

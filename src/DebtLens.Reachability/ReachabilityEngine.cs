@@ -28,7 +28,13 @@ public static class ReachabilityEngine
             .GroupBy(e => e.From, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(e => e.To).Distinct(StringComparer.Ordinal).ToList());
 
+        // ROADMAP-post-mvp.md 0.2 item 3 invariant: "high-вердикты только по exact|di-resolved|rta" -
+        // a cha/any dispatch edge (an unconfirmed fan-out guess, not evidence of real use) must not by
+        // itself shield a node from High confidence the way a real incoming edge would. Edges with no
+        // certainty grade at all (reads/writes/references/direct calls - Certainty is null, not a
+        // dispatch edge to begin with) still count normally.
         var incomingCounts = graph.Edges
+            .Where(e => e.Certainty is not (EdgeCertainty.Cha or EdgeCertainty.Any))
             .GroupBy(e => e.To, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Count());
 
@@ -54,6 +60,42 @@ public static class ReachabilityEngine
             .ToList();
 
         return new ReachabilityResult(deadCode, reachableOnlyFromTests);
+    }
+
+    /// <summary>
+    /// ROADMAP-post-mvp.md 0.2 item 5: exclusive(E) = reach(E) \ reach(Roots\E) - the "remove this
+    /// endpoint, keep everything else" question, formalized. Plain BFS over individual nodes, not the
+    /// SCC condensation the roadmap flags as the fully rigorous version - a node whose only path out of
+    /// a mutual-recursion cycle is shared between E and Roots\E can, in this simpler version, show only
+    /// part of that cycle as exclusive (see docs/limitations.md); components.json lets a caller detect
+    /// and special-case that narrow edge itself if it matters for their solution.
+    /// </summary>
+    public static ExclusiveResult ComputeExclusive(ClfgGraph graph, IReadOnlyList<string> selectedEntrypointNodeIds)
+    {
+        var nodesById = graph.Nodes
+            .GroupBy(n => n.Id, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        var adjacency = graph.Edges
+            .GroupBy(e => e.From, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(e => e.To).Distinct(StringComparer.Ordinal).ToList());
+
+        var selectedSet = new HashSet<string>(selectedEntrypointNodeIds, StringComparer.Ordinal);
+        var selectedRoots = graph.Entrypoints.Where(e => selectedSet.Contains(e.Node)).Select(e => e.Node).Distinct(StringComparer.Ordinal).ToList();
+        var otherRoots = graph.Entrypoints.Where(e => !selectedSet.Contains(e.Node)).Select(e => e.Node).Distinct(StringComparer.Ordinal).ToList();
+
+        var reachFromSelected = Bfs(selectedRoots, adjacency);
+        var reachFromOthers = Bfs(otherRoots, adjacency);
+
+        var exclusiveNodes = reachFromSelected
+            .Except(reachFromOthers, StringComparer.Ordinal)
+            .Select(id => nodesById.TryGetValue(id, out var n) ? n : null)
+            .Where(n => n is not null && DeadCodeCandidateKinds.Contains(n.Kind))
+            .Select(n => n!)
+            .OrderBy(n => n.Id, StringComparer.Ordinal)
+            .ToList();
+
+        return new ExclusiveResult(selectedRoots, exclusiveNodes);
     }
 
     private static IReadOnlyList<Entrypoint> SelectRoots(IReadOnlyList<Entrypoint> entrypoints, string roots) => roots switch

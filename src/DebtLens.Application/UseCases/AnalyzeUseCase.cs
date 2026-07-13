@@ -1,6 +1,8 @@
 using DebtLens.Analysis.Di;
 using DebtLens.Analysis.Entrypoints;
+using DebtLens.Analysis.Graph;
 using DebtLens.Analysis.KeepHeuristics;
+using DebtLens.Analysis.Packages;
 using DebtLens.Analysis.Walkers;
 using DebtLens.Core.Graph;
 using DebtLens.Core.Summary;
@@ -14,11 +16,10 @@ namespace DebtLens.Application.UseCases;
 
 /// <summary>
 /// Open the solution, walk loaded projects (SymbolWalker/OperationWalker/BranchExtractor), resolve DI
-/// registrations and interface dispatch (DiResolver/InterfaceDispatchLinker), detect entrypoints and
+/// registrations and interface dispatch (DiResolver/InterfaceDispatchLinker), map package usage
+/// (PackageUsageMapper), condense the call graph into cycles (SccComputer), detect entrypoints and
 /// keep-heuristics (EntrypointDetector/KeepHeuristicScanner), compute reachability, and write
-/// summary.json + clfg.zip + findings.sarif (mvp-cli.md §2.4). PackageUsageMapper (packages.json) is
-/// not scheduled to any stage of the plan - packages.json stays an empty valid array (see
-/// docs/limitations.md).
+/// summary.json + clfg.zip + findings.sarif (mvp-cli.md §2.4, ROADMAP-post-mvp.md train 0.2).
 /// </summary>
 public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
 {
@@ -129,12 +130,14 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
         }
 
         var typeofNameofIds = KeepHeuristicScanner.ScanTypeofAndNameofReferences(walkableProjects);
+        var optionsPatternIds = KeepHeuristicScanner.ScanOptionsPatternTypes(walkableProjects);
 
         var linkedEdges = await InterfaceDispatchLinker.LinkAsync(
             loaded.Solution,
             raw.Edges,
             diResult.Table,
             raw.InterfaceOrAbstractMethodIds,
+            diResult.RegisteredImplementationTypeIds,
             walkableProjects.Select(p => p.Compilation).ToList(),
             cancellationToken).ConfigureAwait(false);
 
@@ -142,14 +145,23 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
             [.. raw.Nodes, .. diResult.StubNodes, .. entrypointResult.ExtraNodes],
             entrypointResult.NodeTagsToAdd,
             typeofNameofIds,
-            diResult.RegisteredImplementationTypeIds);
+            diResult.RegisteredImplementationTypeIds,
+            optionsPatternIds);
+
+        DetectAmbiguousDocIds(mergedNodes, warnings, progress);
+
+        var (packages, packageEdges) = PackageUsageMapper.Compute(
+            walkableProjectInfos.Select(p => (p.Project.Name, Path.GetDirectoryName(p.Project.FilePath) ?? solutionDirectory)).ToList(),
+            raw.PackageUsageSites);
 
         var graph = new ClfgGraph(
             mergedNodes,
-            [.. raw.Edges, .. linkedEdges, .. entrypointResult.ExtraEdges],
+            [.. raw.Edges, .. linkedEdges, .. entrypointResult.ExtraEdges, .. packageEdges],
             raw.Branches,
             entrypointResult.Entrypoints,
-            []);
+            packages);
+
+        graph = graph with { Components = SccComputer.Compute(graph) };
 
         var manifestInput = new ClfgManifestInput(
             ToolVersion.Current,
@@ -173,7 +185,8 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
         IReadOnlyList<Node> nodes,
         IReadOnlyDictionary<string, List<string>> entrypointTags,
         IReadOnlySet<string> typeofNameofIds,
-        IReadOnlySet<string> diRegisteredTypeIds)
+        IReadOnlySet<string> diRegisteredTypeIds,
+        IReadOnlySet<string> optionsPatternIds)
     {
         var result = new List<Node>(nodes.Count);
         foreach (var node in nodes)
@@ -199,6 +212,11 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
                 Add("keptBy:di");
             }
 
+            if (optionsPatternIds.Contains(node.Id))
+            {
+                Add("keptBy:config");
+            }
+
             if (extraTags is null)
             {
                 result.Add(node);
@@ -209,6 +227,22 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
         }
 
         return result;
+    }
+
+    /// <summary>ROADMAP-post-mvp.md 0.2 item 8 (DLW011): two distinct symbols from different assemblies whose doc-comment ID collides - Node.assembly lets a human tell them apart, but a one-time warning still surfaces the ambiguity rather than merging them silently (see docs/limitations.md - full uniqueness is format-2.0 scope).</summary>
+    private static void DetectAmbiguousDocIds(IReadOnlyList<Node> nodes, List<AnalysisWarning> warnings, IAnalysisProgress progress)
+    {
+        var collisionCount = nodes
+            .Where(n => n.Assembly is not null)
+            .GroupBy(n => n.Id, StringComparer.Ordinal)
+            .Count(g => g.Select(n => n.Assembly).Distinct(StringComparer.Ordinal).Count() > 1);
+
+        if (collisionCount > 0)
+        {
+            var warning = new AnalysisWarning("DLW011", $"{collisionCount} node id(s) are shared by symbols from different assemblies; see each node's assembly field to tell them apart.");
+            warnings.Add(warning);
+            progress.OnWarning(warning.Code, warning.Message);
+        }
     }
 
     /// <summary>Skill §7: DL0001 DeadCode / DL0002 ReachableOnlyFromTests / DL0003 ObsoleteWithConsumers, all computed with `--roots auto` (the default root selection).</summary>

@@ -21,6 +21,9 @@ internal static class Program
         var obsoleteReportUseCase = serviceProvider.GetRequiredService<ObsoleteReportUseCase>();
         var flowUseCase = serviceProvider.GetRequiredService<FlowUseCase>();
         var deadCodeUseCase = serviceProvider.GetRequiredService<DeadCodeUseCase>();
+        var packageImpactUseCase = serviceProvider.GetRequiredService<PackageImpactUseCase>();
+        var exclusiveUseCase = serviceProvider.GetRequiredService<ExclusiveUseCase>();
+        var diffUseCase = serviceProvider.GetRequiredService<DiffUseCase>();
 
         var rootCommand = new RootCommand("debtlens — static technical-debt analysis for .NET solutions.")
         {
@@ -28,6 +31,9 @@ internal static class Program
             DeadCodeCommand.Build(deadCodeUseCase, console),
             ObsoleteReportCommand.Build(obsoleteReportUseCase, console),
             FlowCommand.Build(flowUseCase, console),
+            PackageImpactCommand.Build(packageImpactUseCase, console),
+            ExclusiveCommand.Build(exclusiveUseCase, console),
+            DiffCommand.Build(diffUseCase, console),
         };
 
         var configuration = new InvocationConfiguration

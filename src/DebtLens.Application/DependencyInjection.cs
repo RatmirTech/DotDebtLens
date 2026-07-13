@@ -18,6 +18,9 @@ public static class DependencyInjection
         services.AddSingleton<ObsoleteReportUseCase>();
         services.AddSingleton<FlowUseCase>();
         services.AddSingleton<DeadCodeUseCase>();
+        services.AddSingleton<PackageImpactUseCase>();
+        services.AddSingleton<ExclusiveUseCase>();
+        services.AddSingleton<DiffUseCase>();
         return services;
     }
 }

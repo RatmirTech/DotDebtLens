@@ -1,3 +1,4 @@
+using DebtLens.Analysis.Packages;
 using DebtLens.Analysis.SymbolIds;
 using DebtLens.Core.Graph;
 using CoreLocation = DebtLens.Core.Graph.Location;
@@ -18,7 +19,7 @@ namespace DebtLens.Analysis.Walkers;
 /// </summary>
 public static class OperationWalker
 {
-    public static (IReadOnlyList<Edge> Edges, IReadOnlyList<Branch> Branches) Walk(
+    public static (IReadOnlyList<Edge> Edges, IReadOnlyList<Branch> Branches, IReadOnlyList<PackageUsageSite> PackageUsageSites) Walk(
         ISymbol symbol, string symbolId, Compilation compilation, string solutionDirectory)
     {
         var state = new MethodWalkState(symbolId, solutionDirectory);
@@ -27,7 +28,7 @@ public static class OperationWalker
             state.WalkRoot(root);
         }
 
-        return (state.Edges, state.Branches);
+        return (state.Edges, state.Branches, state.PackageUsageSites);
     }
 
     /// <summary>
@@ -35,12 +36,12 @@ public static class OperationWalker
     /// inline lambda handlers, which have no declared member to key MemberBodyLocator off (skill
     /// §4: minimal-API handler-lambda gets its own synthesized `M:Program#endpoint:{VERB}:{route}` id).
     /// </summary>
-    public static (IReadOnlyList<Edge> Edges, IReadOnlyList<Branch> Branches) WalkBody(
+    public static (IReadOnlyList<Edge> Edges, IReadOnlyList<Branch> Branches, IReadOnlyList<PackageUsageSite> PackageUsageSites) WalkBody(
         IOperation body, string symbolId, string solutionDirectory)
     {
         var state = new MethodWalkState(symbolId, solutionDirectory);
         state.WalkRoot(body);
-        return (state.Edges, state.Branches);
+        return (state.Edges, state.Branches, state.PackageUsageSites);
     }
 
     /// <summary>Holds the branch counter and active-condition stack for one symbol's walk (skill §Branches: "стек активных веток при обходе").</summary>
@@ -52,6 +53,8 @@ public static class OperationWalker
         public List<Edge> Edges { get; } = [];
 
         public List<Branch> Branches { get; } = [];
+
+        public List<PackageUsageSite> PackageUsageSites { get; } = [];
 
         public void WalkRoot(IOperation root) => WalkOperation(root);
 
@@ -198,7 +201,37 @@ public static class OperationWalker
                 ? new[] { $"genericArgs:{string.Join(",", target.TypeArguments.Select(t => t.ToDisplayString()))}" }
                 : Array.Empty<string>();
 
-            AddEdge(targetId, EdgeKind.Calls, invocation.Syntax, tags);
+            // A call directly resolved to an interface/abstract method has no single runtime target of
+            // its own to be "exact" about - InterfaceDispatchLinker adds the real dispatch edges (each
+            // graded on its own certainty) alongside this one, so this raw edge is left ungraded.
+            var isDispatchTarget = target.ContainingType?.TypeKind == TypeKind.Interface || target.IsAbstract;
+            AddEdge(targetId, EdgeKind.Calls, invocation.Syntax, tags, isDispatchTarget ? null : EdgeCertainty.Exact);
+            RecordExternalUsage(target, invocation.Syntax);
+            EmitServiceLocatorReference(invocation);
+        }
+
+        /// <summary>ROADMAP-post-mvp.md 0.2 DI extensions: `provider.GetService&lt;T&gt;()`/`GetRequiredService&lt;T&gt;()` never appear as a normal DI-injected parameter, so without this the requested T looks unused even when it's the only thing keeping some registration alive.</summary>
+        private void EmitServiceLocatorReference(IInvocationOperation invocation)
+        {
+            var target = invocation.TargetMethod;
+            if (target.Name is not ("GetService" or "GetRequiredService") || target.TypeArguments.Length != 1)
+            {
+                return;
+            }
+
+            var receiverType = target.MethodKind == MethodKind.ReducedExtension
+                ? target.ReceiverType
+                : target.Parameters.FirstOrDefault()?.Type;
+            if (receiverType?.ToDisplayString() != "System.IServiceProvider")
+            {
+                return;
+            }
+
+            var requestedTypeId = SymbolIdGenerator.GetId(target.TypeArguments[0].OriginalDefinition);
+            if (requestedTypeId is not null)
+            {
+                AddEdge(requestedTypeId, EdgeKind.References, invocation.Syntax, ["service-locator"], EdgeCertainty.Any);
+            }
         }
 
         private void EmitObjectCreation(IObjectCreationOperation creation)
@@ -208,8 +241,11 @@ public static class OperationWalker
                 var ctorId = SymbolIdGenerator.GetId(constructor.OriginalDefinition);
                 if (ctorId is not null)
                 {
-                    AddEdge(ctorId, EdgeKind.Calls, creation.Syntax, []);
+                    // Constructors are never virtual in C# - always a single, statically-known target.
+                    AddEdge(ctorId, EdgeKind.Calls, creation.Syntax, [], EdgeCertainty.Exact);
                 }
+
+                RecordExternalUsage(constructor, creation.Syntax);
             }
 
             if (creation.Type is INamedTypeSymbol createdType)
@@ -219,6 +255,8 @@ public static class OperationWalker
                 {
                     AddEdge(typeId, EdgeKind.References, creation.Syntax, []);
                 }
+
+                RecordExternalUsage(createdType, creation.Syntax);
             }
         }
 
@@ -241,6 +279,8 @@ public static class OperationWalker
             {
                 AddEdge(memberId, EdgeKind.Reads, reference.Syntax, []);
             }
+
+            RecordExternalUsage(member, reference.Syntax);
         }
 
         private void EmitMethodReference(IMethodReferenceOperation methodReference)
@@ -250,14 +290,30 @@ public static class OperationWalker
             {
                 AddEdge(targetId, EdgeKind.References, methodReference.Syntax, ["delegate"]);
             }
+
+            RecordExternalUsage(methodReference.Method, methodReference.Syntax);
         }
 
-        private void AddEdge(string to, string kind, SyntaxNode syntax, IReadOnlyList<string> tags)
+        private void AddEdge(string to, string kind, SyntaxNode syntax, IReadOnlyList<string> tags, string? certainty = null)
         {
             var lineSpan = syntax.SyntaxTree.GetLineSpan(syntax.Span);
             var site = new CoreLocation(SymbolWalker.RelativePath(syntax.SyntaxTree.FilePath, solutionDirectory), lineSpan.StartLinePosition.Line + 1);
             var conditions = _activeConditions.Count == 0 ? [] : _activeConditions.Reverse().ToList();
-            Edges.Add(new Edge(methodId, to, kind, site, conditions, null, tags));
+            Edges.Add(new Edge(methodId, to, kind, site, conditions, null, tags, certainty));
+        }
+
+        /// <summary>Raw material for PackageUsageMapper (ROADMAP-post-mvp.md 0.2 item 1) - a symbol whose containing assembly isn't compiled from this solution's own source is, by definition, provided by a package/framework reference.</summary>
+        private void RecordExternalUsage(ISymbol target, SyntaxNode syntax)
+        {
+            var assembly = target.ContainingAssembly;
+            if (assembly is null || target.Locations.Any(l => l.IsInSource))
+            {
+                return;
+            }
+
+            var lineSpan = syntax.SyntaxTree.GetLineSpan(syntax.Span);
+            var site = new CoreLocation(SymbolWalker.RelativePath(syntax.SyntaxTree.FilePath, solutionDirectory), lineSpan.StartLinePosition.Line + 1);
+            PackageUsageSites.Add(new PackageUsageSite(methodId, assembly.Name, site));
         }
     }
 

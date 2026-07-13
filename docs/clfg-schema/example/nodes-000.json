@@ -25,7 +25,8 @@
       "cyclomatic": 4
     },
     "accessibility": "public",
-    "snippet": null
+    "snippet": null,
+    "assembly": null
   },
   {
     "id": "M:Shop.Core.IOrderRepository.Get(System.Guid)",
@@ -50,7 +51,8 @@
       "cyclomatic": 4
     },
     "accessibility": "public",
-    "snippet": null
+    "snippet": null,
+    "assembly": null
   },
   {
     "id": "M:Shop.Core.IOrderService.Get(System.Guid)",
@@ -75,7 +77,8 @@
       "cyclomatic": 4
     },
     "accessibility": "public",
-    "snippet": null
+    "snippet": null,
+    "assembly": null
   },
   {
     "id": "M:Shop.Core.OrderRepository.Get(System.Guid)",
@@ -100,7 +103,8 @@
       "cyclomatic": 4
     },
     "accessibility": "public",
-    "snippet": null
+    "snippet": null,
+    "assembly": null
   },
   {
     "id": "M:Shop.Core.OrderService.Get(System.Guid)",
@@ -125,6 +129,7 @@
       "cyclomatic": 4
     },
     "accessibility": "public",
-    "snippet": null
+    "snippet": null,
+    "assembly": null
   }
 ]

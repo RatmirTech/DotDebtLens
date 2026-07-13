@@ -45,9 +45,19 @@
         "lifetime": { "type": "string" },
         "conditional": { "type": "boolean" },
         "condition": { "type": ["string", "null"] },
-        "alternatives": { "type": "array", "items": { "type": "string" } }
+        "alternatives": { "type": "array", "items": { "type": "string" } },
+        "chain": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "CLFG 1.1: populated only for a Scrutor-style .Decorate<TI,TDecorator>() edge - the rest of the decoration chain this edge's target wraps, outermost-next first, base implementation last."
+        }
       }
     },
-    "tags": { "type": "array", "items": { "type": "string" } }
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "certainty": {
+      "type": ["string", "null"],
+      "description": "CLFG 1.1: dispatch-precision grade, populated only on interface/abstract-method `calls` edges. Null means not a dispatch edge (ordinary reads/writes/references/direct calls carry no dispatch ambiguity).",
+      "enum": ["exact", "di-resolved", "rta", "cha", "any", null]
+    }
   }
 }

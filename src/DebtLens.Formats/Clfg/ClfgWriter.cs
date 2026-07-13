@@ -33,6 +33,7 @@ public static class ClfgWriter
             .ThenBy(e => e.Kind, StringComparer.Ordinal)
             .ToList();
         var sortedPackages = graph.Packages.OrderBy(p => p.Id, StringComparer.Ordinal).ToList();
+        var sortedComponents = graph.Components.OrderBy(c => c.Id, StringComparer.Ordinal).ToList();
 
         var nodeShards = Chunk(sortedNodes, ShardSize);
         var edgeShards = Chunk(sortedEdges, ShardSize);
@@ -101,6 +102,7 @@ public static class ClfgWriter
             await WriteEntryAsync(archive, "branches.json", sortedBranches, cancellationToken).ConfigureAwait(false);
             await WriteEntryAsync(archive, "entrypoints.json", sortedEntrypoints, cancellationToken).ConfigureAwait(false);
             await WriteEntryAsync(archive, "packages.json", sortedPackages, cancellationToken).ConfigureAwait(false);
+            await WriteEntryAsync(archive, "components.json", sortedComponents, cancellationToken).ConfigureAwait(false);
         }
 
         File.Move(tempPath, path, overwrite: true);

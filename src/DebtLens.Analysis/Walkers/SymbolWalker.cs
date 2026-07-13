@@ -171,7 +171,8 @@ public static class SymbolWalker
             GetObsoleteInfo(symbol),
             metrics,
             MapAccessibility(symbol.DeclaredAccessibility),
-            includeSnippets ? BuildSnippet(symbol) : null);
+            includeSnippets ? BuildSnippet(symbol) : null,
+            symbol.ContainingAssembly?.Name);
     }
 
     /// <summary>mvp-cli.md §2.3 `--snippets`: ±5 lines around the primary declaration, off by default for privacy (source code never leaves the machine unless explicitly opted in).</summary>

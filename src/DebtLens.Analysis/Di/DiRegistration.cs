@@ -9,4 +9,11 @@ public sealed record DiRegistration(
     CoreLocation? Site,
     string Lifetime,
     bool Conditional,
-    string? Condition);
+    string? Condition,
+    // ROADMAP-post-mvp.md 0.2 DI extensions: Scrutor `.Decorate<TI,TDecorator>()` replaces TI's
+    // registration with the decorator, recording what it wraps here (outermost decorator first, base
+    // implementation last) - InterfaceDispatchLinker copies this straight into ViaDi.Chain.
+    IReadOnlyList<string>? Chain = null)
+{
+    public IReadOnlyList<string> Chain { get; init; } = Chain ?? [];
+}

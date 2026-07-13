@@ -44,6 +44,10 @@
       }
     },
     "accessibility": { "type": "string", "enum": ["public", "internal", "protected", "private"] },
-    "snippet": { "type": ["string", "null"] }
+    "snippet": { "type": ["string", "null"] },
+    "assembly": {
+      "type": ["string", "null"],
+      "description": "CLFG 1.1: the compiled assembly name. Not required (absent/null on a report written by a 1.0 tool version) - lets a human/UI tell apart two same-named symbols from different projects whose id collides, until format 2.0 folds the assembly into id itself."
+    }
   }
 }

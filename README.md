@@ -20,9 +20,12 @@ debtlens flow --entry "GET /api/orders/{id}" --format mermaid
 Дальше:
 
 ```bash
-debtlens dead-code                 # недостижимый код: confidence high/medium/low, причины "почему жив"
-debtlens obsolete-report           # инвентаризация [Obsolete] с потребителями
-debtlens analyze --help            # полный список опций каждой команды: --help на любой команде
+debtlens dead-code                              # недостижимый код: confidence high/medium/low, причины "почему жив"
+debtlens obsolete-report                        # инвентаризация [Obsolete] с потребителями
+debtlens package-impact --package <Id>          # кто использует пакет + послойный план удаления
+debtlens exclusive --roots <id1,id2,...>        # что освободится, если удалить именно эти entrypoint'ы
+debtlens diff old.clfg.zip new.clfg.zip         # дельта узлов/рёбер/dead-code между двумя отчётами
+debtlens analyze --help                         # полный список опций каждой команды: --help на любой команде
 ```
 
 ### Установка из исходников (пока нет публикации на NuGet)
@@ -49,10 +52,11 @@ dotnet tool install --global --add-source ./nupkg DebtLens
 
 ### Известные ограничения
 
-Полный честный список — `docs/limitations.md`. Коротко: Scrutor/Autofac DI-регистрации,
-рефлексия за пределами `typeof`/`nameof`, `dynamic`, source generators (частично), VB.NET —
-не поддерживаются в MVP; такие места дают более широкий (`dispatch:any`) или менее точный граф,
-никогда не приводят к тихому пропуску без warning'а (`DLW0NN`, см. `docs/warnings.md`).
+Полный честный список — `docs/limitations.md`. Коротко: Autofac DI-регистрации, открытые
+generic-типы в DI, рефлексия за пределами `typeof`/`nameof`, `dynamic`, source generators
+(частично), VB.NET — не поддерживаются; такие места дают более широкий (`dispatch:cha`/`dispatch:any`)
+или менее точный граф, никогда не приводят к тихому пропуску без warning'а (`DLW0NN`, см.
+`docs/warnings.md`). Scrutor-декораторы поддержаны для одиночной регистрации (train 0.2).
 
 ---
 

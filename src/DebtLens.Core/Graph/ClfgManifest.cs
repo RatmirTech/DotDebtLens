@@ -32,6 +32,12 @@ public sealed record ClfgManifestInput(
 
 public static class ClfgSchema
 {
-    /// <summary>Frozen after AC checklist passes per mvp-cli.md §4 - do not bump without the §8 procedure.</summary>
-    public const string Version = "1.0.0";
+    /// <summary>
+    /// 1.1.0 (ROADMAP-post-mvp.md train 0.2): additive-only minor bump over the frozen 1.0.0 MVP
+    /// contract - new optional Node.assembly/Edge.certainty fields, a new components.json file, and
+    /// usesPackage edges now actually populated. A 1.0 reader ignores all of it (skill §8: unknown
+    /// minor fields/files are always safe to ignore); this reader/writer pair only ever needs to
+    /// reject a future incompatible *major* bump.
+    /// </summary>
+    public const string Version = "1.1.0";
 }

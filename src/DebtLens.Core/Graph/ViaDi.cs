@@ -11,4 +11,8 @@ public sealed record ViaDi(
     string Lifetime,
     bool Conditional,
     string? Condition,
-    IReadOnlyList<string> Alternatives);
+    IReadOnlyList<string> Alternatives,
+    // CLFG 1.1 (ROADMAP-post-mvp.md 0.2 DI extensions): populated only for a Scrutor `.Decorate<TI,
+    // TDecorator>()` edge - the rest of the decoration chain this edge's target wraps, outermost-next
+    // first, base implementation last. Null (not just empty) for every non-decorated registration.
+    IReadOnlyList<string>? Chain = null);

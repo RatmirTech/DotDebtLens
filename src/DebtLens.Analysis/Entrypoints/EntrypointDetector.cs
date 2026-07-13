@@ -220,7 +220,7 @@ public static class EntrypointDetector
                         site is null ? [] : [site], ["entrypoint:http", $"http:{routeText}"],
                         ObsoleteInfo.NotObsolete, null, CoreAccessibility.Public, null));
 
-                    var (edges, _) = AnalysisOperationWalker.WalkBody(lambda.Body, handlerId, solutionDirectory);
+                    var (edges, _, _) = AnalysisOperationWalker.WalkBody(lambda.Body, handlerId, solutionDirectory);
                     extraEdges.AddRange(edges);
                     entrypoints.Add(new Entrypoint(handlerId, EntrypointKind.Http, routeText));
                 }

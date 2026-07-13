@@ -29,6 +29,7 @@ public static class DiResolver
         var stubNodes = new List<Node>();
         var warnings = new List<AnalysisWarning>();
         var registeredImplementationTypeIds = new HashSet<string>(StringComparer.Ordinal);
+        var decorateCalls = new List<(ITypeSymbol InterfaceType, ITypeSymbol DecoratorType)>();
 
         foreach (var (projectName, compilation) in loadedProjects)
         {
@@ -42,17 +43,86 @@ public static class DiResolver
                         continue;
                     }
 
-                    if (!IsServiceCollectionRegistration(invocation.TargetMethod))
+                    if (IsServiceCollectionRegistration(invocation.TargetMethod))
                     {
-                        continue;
+                        ProcessRegistration(invocation, projectName, solutionDirectory, table, stubNodes, warnings, registeredImplementationTypeIds);
                     }
-
-                    ProcessRegistration(invocation, projectName, solutionDirectory, table, stubNodes, warnings, registeredImplementationTypeIds);
+                    else if (TryGetScrutorDecorateTypes(invocation.TargetMethod, out var interfaceType, out var decoratorType))
+                    {
+                        decorateCalls.Add((interfaceType, decoratorType));
+                    }
                 }
             }
         }
 
+        // Applied after every registration from every project is collected: a decorator can wrap a
+        // registration made in a different project than the one that calls .Decorate() (skill's
+        // solution-wide DI resolution stance already applies here - see class doc).
+        ApplyDecorators(decorateCalls, table);
+
         return new DiResolutionResult(table, stubNodes, warnings, registeredImplementationTypeIds);
+    }
+
+    /// <summary>ROADMAP-post-mvp.md 0.2 DI extensions: Scrutor's `services.Decorate&lt;TInterface, TDecorator&gt;()`.</summary>
+    private static bool TryGetScrutorDecorateTypes(IMethodSymbol target, out ITypeSymbol interfaceType, out ITypeSymbol decoratorType)
+    {
+        interfaceType = null!;
+        decoratorType = null!;
+        if (target.Name != "Decorate" || target.TypeArguments.Length != 2)
+        {
+            return false;
+        }
+
+        var receiverType = target.MethodKind == MethodKind.ReducedExtension ? target.ReceiverType : target.Parameters.FirstOrDefault()?.Type;
+        if (receiverType is null || !ImplementsServiceCollection(receiverType))
+        {
+            return false;
+        }
+
+        interfaceType = target.TypeArguments[0];
+        decoratorType = target.TypeArguments[1];
+        return true;
+    }
+
+    /// <summary>
+    /// Single-level chain per interface method: each Decorate() call replaces the table entry with the
+    /// decorator, folding the previous entry (and its own chain, for stacked decorators) into Chain.
+    /// Restricted to exactly one prior registration on purpose - with 2+ alternatives (e.g. a
+    /// feature-flag-conditional pair, as in the MultiImpl fixture), a single decorator method node
+    /// can't faithfully represent "each alternative independently wrapped" in a graph keyed one node
+    /// per method, and silently keeping only the first alternative would quietly drop the others from
+    /// the graph. Left ungraded (falls through to the CHA/RTA fallback below) rather than risk that -
+    /// see docs/limitations.md.
+    /// </summary>
+    private static void ApplyDecorators(
+        IReadOnlyList<(ITypeSymbol InterfaceType, ITypeSymbol DecoratorType)> decorateCalls, Dictionary<string, List<DiRegistration>> table)
+    {
+        foreach (var (interfaceType, decoratorType) in decorateCalls)
+        {
+            foreach (var interfaceMethod in interfaceType.GetMembers().OfType<IMethodSymbol>())
+            {
+                var interfaceMethodId = SymbolIdGenerator.GetId(interfaceMethod);
+                if (interfaceMethodId is null || !table.TryGetValue(interfaceMethodId, out var existing) || existing.Count != 1)
+                {
+                    continue; // no prior registration, or 2+ alternatives (see method doc): nothing safe to redirect.
+                }
+
+                var decoratorMethod = decoratorType is INamedTypeSymbol namedDecorator
+                    ? namedDecorator.FindImplementationForInterfaceMember(interfaceMethod) as IMethodSymbol
+                    : null;
+                var decoratorMethodId = decoratorMethod is not null ? SymbolIdGenerator.GetId(decoratorMethod.OriginalDefinition) : null;
+                if (decoratorMethodId is null)
+                {
+                    continue;
+                }
+
+                var previous = existing[0];
+                List<string> chain = [previous.ImplementationMethodId, .. previous.Chain];
+                var registrationText = $"Decorate<{interfaceType.ToDisplayString()}, {decoratorType.ToDisplayString()}>";
+
+                table[interfaceMethodId] = [previous with { ImplementationMethodId = decoratorMethodId, Registration = registrationText, Chain = chain }];
+            }
+        }
     }
 
     private static bool IsServiceCollectionRegistration(IMethodSymbol target)
@@ -94,6 +164,11 @@ public static class DiResolver
             return;
         }
 
+        if (target.Name.Contains("Keyed", StringComparison.Ordinal))
+        {
+            lifetime = $"Keyed:{ReadKeyArgument(invocation, target)}";
+        }
+
         ITypeSymbol? interfaceType;
         ITypeSymbol? implementationType;
         switch (target.TypeArguments.Length)
@@ -107,7 +182,13 @@ public static class DiResolver
                 implementationType = target.TypeArguments[0];
                 break;
             default:
-                return; // typeof(...) overloads: not supported in MVP (see class doc).
+                // Non-generic Add*(this IServiceCollection, Type serviceType, Type implementationType)
+                // overload: closed (non-generic) typeof(...) arguments are resolved below; an
+                // open/unbound generic typeof(IFoo<>) argument still isn't (see class doc - falls
+                // through to InterfaceDispatchLinker's CHA/RTA fallback with a lower certainty grade
+                // instead of di-resolved, which is honest rather than wrong).
+                ProcessTypeofRegistration(invocation, target, lifetime, solutionDirectory, table, registeredImplementationTypeIds);
+                return;
         }
 
         var site = SiteOf(invocation.Syntax, solutionDirectory);
@@ -143,6 +224,75 @@ public static class DiResolver
         }
 
         AddImplementationTypeId(implementationType, registeredImplementationTypeIds);
+
+        foreach (var interfaceMethod in interfaceType.GetMembers().OfType<IMethodSymbol>())
+        {
+            var implMethod = implementationType is INamedTypeSymbol namedImpl
+                ? namedImpl.FindImplementationForInterfaceMember(interfaceMethod) as IMethodSymbol
+                : null;
+            if (implMethod is null)
+            {
+                continue;
+            }
+
+            var interfaceMethodId = SymbolIdGenerator.GetId(interfaceMethod);
+            var implMethodId = SymbolIdGenerator.GetId(implMethod.OriginalDefinition);
+            if (interfaceMethodId is null || implMethodId is null)
+            {
+                continue;
+            }
+
+            AddRegistration(table, interfaceMethodId, new DiRegistration(implMethodId, registrationText, site, lifetime, conditional, condition));
+        }
+    }
+
+    /// <summary>ROADMAP-post-mvp.md 0.2 DI extensions: keyed registrations take `object? serviceKey` as the first argument after the receiver. A non-literal key (a variable/expression) can't be rendered - "?" is an honest placeholder, not a resolved key, so call-site key matching stays out of scope (see docs/limitations.md).</summary>
+    private static string ReadKeyArgument(IInvocationOperation invocation, IMethodSymbol target)
+    {
+        var argumentOffset = target.MethodKind == MethodKind.ReducedExtension ? 0 : 1;
+        var keyArgument = invocation.Arguments.ElementAtOrDefault(argumentOffset)?.Value;
+        return keyArgument is ILiteralOperation { ConstantValue: { HasValue: true, Value: { } value } } ? value.ToString() ?? "?" : "?";
+    }
+
+    /// <summary>ROADMAP-post-mvp.md 0.2 DI extensions: the non-generic `Add*(Type serviceType, Type implementationType)` overload, resolved when both arguments are closed (non-generic-open) `typeof(...)` expressions.</summary>
+    private static void ProcessTypeofRegistration(
+        IInvocationOperation invocation,
+        IMethodSymbol target,
+        string lifetime,
+        string solutionDirectory,
+        Dictionary<string, List<DiRegistration>> table,
+        HashSet<string> registeredImplementationTypeIds)
+    {
+        var argumentOffset = target.MethodKind == MethodKind.ReducedExtension ? 0 : 1;
+        var typeOperands = invocation.Arguments
+            .Skip(argumentOffset)
+            .Select(a => a.Value is IConversionOperation conversion ? conversion.Operand : a.Value)
+            .OfType<ITypeOfOperation>()
+            .Select(t => t.TypeOperand)
+            .ToList();
+
+        if (typeOperands.Count == 0)
+        {
+            return;
+        }
+
+        var interfaceType = typeOperands[0];
+        var implementationType = typeOperands.Count > 1 ? typeOperands[1] : typeOperands[0];
+
+        if (interfaceType is INamedTypeSymbol { IsUnboundGenericType: true } || implementationType is INamedTypeSymbol { IsUnboundGenericType: true })
+        {
+            return; // typeof(IFoo<>): open-generic registration, not resolved to method-level edges (see class doc).
+        }
+
+        AddImplementationTypeId(implementationType, registeredImplementationTypeIds);
+        if (SymbolEqualityComparer.Default.Equals(interfaceType, implementationType))
+        {
+            return; // self-registration: no interface indirection to redirect.
+        }
+
+        var site = SiteOf(invocation.Syntax, solutionDirectory);
+        var (conditional, condition) = DetectConditional(invocation.Syntax);
+        var registrationText = DescribeRegistration(target.Name, interfaceType, implementationType, selfRegistration: false);
 
         foreach (var interfaceMethod in interfaceType.GetMembers().OfType<IMethodSymbol>())
         {

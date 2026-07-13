@@ -6,7 +6,13 @@ public sealed record ClfgGraph(
     IReadOnlyList<Edge> Edges,
     IReadOnlyList<Branch> Branches,
     IReadOnlyList<Entrypoint> Entrypoints,
-    IReadOnlyList<PackageRef> Packages)
+    IReadOnlyList<PackageRef> Packages,
+    // CLFG 1.1: SCC condensation (ROADMAP-post-mvp.md 0.2 item 4). Empty on graphs written by the 1.0
+    // pipeline (and by any caller that doesn't compute it) - a reader must treat a missing/empty
+    // components.json as "cycle analysis wasn't run", not as "there are no cycles".
+    IReadOnlyList<Component>? Components = null)
 {
+    public IReadOnlyList<Component> Components { get; init; } = Components ?? [];
+
     public static readonly ClfgGraph Empty = new([], [], [], [], []);
 }
