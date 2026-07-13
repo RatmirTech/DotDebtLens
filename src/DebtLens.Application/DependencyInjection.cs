@@ -30,6 +30,10 @@ public static class DependencyInjection
         services.AddSingleton<MergeAnnotationsUseCase>();
         services.AddSingleton<StaleUseCase>();
         services.AddSingleton<FeatureFlagsUseCase>();
+        services.AddSingleton<EstimateUseCase>();
+        services.AddSingleton<RatesUseCase>();
+        services.AddSingleton<CalibrateUseCase>();
+        services.AddSingleton<InterestUseCase>();
         return services;
     }
 }

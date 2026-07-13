@@ -33,6 +33,10 @@ internal static class Program
         var mergeAnnotationsUseCase = serviceProvider.GetRequiredService<MergeAnnotationsUseCase>();
         var staleUseCase = serviceProvider.GetRequiredService<StaleUseCase>();
         var featureFlagsUseCase = serviceProvider.GetRequiredService<FeatureFlagsUseCase>();
+        var estimateUseCase = serviceProvider.GetRequiredService<EstimateUseCase>();
+        var ratesUseCase = serviceProvider.GetRequiredService<RatesUseCase>();
+        var calibrateUseCase = serviceProvider.GetRequiredService<CalibrateUseCase>();
+        var interestUseCase = serviceProvider.GetRequiredService<InterestUseCase>();
 
         var rootCommand = new RootCommand("debtlens — static technical-debt analysis for .NET solutions.")
         {
@@ -52,6 +56,10 @@ internal static class Program
             MergeAnnotationsCommand.Build(mergeAnnotationsUseCase, console),
             StaleCommand.Build(staleUseCase, console),
             FeatureFlagsCommand.Build(featureFlagsUseCase, console),
+            EstimateCommand.Build(estimateUseCase, console),
+            RatesCommand.Build(ratesUseCase, console),
+            CalibrateCommand.Build(calibrateUseCase, console),
+            InterestCommand.Build(interestUseCase, console),
         };
 
         var configuration = new InvocationConfiguration

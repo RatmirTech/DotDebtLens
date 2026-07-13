@@ -4,6 +4,21 @@ Every entry here corresponds to a schema-affecting PR under the procedure in
 skills/debtlens-clfg-format/SKILL.md §8: schema PR → golden regeneration (`tools/update-golden.sh`)
 → `format-change` issue for the UI repo → green contract tests on both sides.
 
+## (no bump) - ROADMAP-post-mvp.md train 0.5 ("Оценка и калибровка")
+
+CLFG stays at **1.3.0** - this train deliberately does NOT touch the graph format. Work
+profiles/rates/estimates/calibration reports are a separate artifact domain (their own JSON files:
+`.debtlens/profiles/*.json`, `rates.json`, changeset.json's own consumer side) that CONSUME a
+change-set derived from the graph (obsolete-cascade's changeset.json, or a plain manual counts file)
+- they don't attach new facts to nodes/edges the way Evidence (1.3) or FeatureFlags (1.3) do, so
+there's no natural graph-schema home for them and no reason to force one. See docs/limitations.md.
+
+New CLI: `estimate --profile --scope --rates [--capacity] [--seed]` (Monte Carlo Beta-PERT
+simulation over a change-set's category counts - P50/P80 hours, never a point number), `rates set`/
+`rates list` (three-point hourly rates per work category), `calibrate <actuals.csv>` (re-derives
+rates from closed-task actuals, publishes MMRE + P80 coverage), `interest --node` (churn-proxy +
+optional weekly-survey hours/week of ongoing friction, payback-in-weeks against a given principal).
+
 ## 1.3.0 - ROADMAP-post-mvp.md train 0.4 ("Evidence и фича-флаги")
 
 Additive-only minor bump.

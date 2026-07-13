@@ -34,6 +34,10 @@ debtlens import-usage usage.json                # RPS-экспорт → runtime
 debtlens merge-annotations annotations.json     # ручные пометки (stale-candidate и т.п.) → manual-evidence
 debtlens stale                                  # DL0006: изолирован ∧ 0 трафика ∧ подтверждён вручную
 debtlens feature-flags                          # фича-флаги: verdict undefined/constant/active-toggle
+debtlens rates set delete-symbol 0.25 0.5 1.5   # три точки (o/m/p) часов на единицу категории
+debtlens estimate --scope changeset.json --rates rates.json --capacity "3,32"  # Monte Carlo: P50/P80 часов и недель
+debtlens calibrate actuals.csv --rates rates.json  # пересчёт rates по факту + отчёт MMRE/P80-покрытие
+debtlens interest --node <id> --principal-hours 10  # churn-прокси интереса долга + окупаемость в неделях
 debtlens analyze --help                         # полный список опций каждой команды: --help на любой команде
 ```
 
