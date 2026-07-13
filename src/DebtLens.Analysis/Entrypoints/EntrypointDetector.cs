@@ -213,7 +213,7 @@ public static class EntrypointDetector
 
                 if (handlerValue is IDelegateCreationOperation { Target: IAnonymousFunctionOperation lambda })
                 {
-                    var handlerId = SymbolIdGenerator.GetMinimalApiHandlerId(verb, route);
+                    var handlerId = SymbolIdGenerator.GetMinimalApiHandlerId(compilation.Assembly.Name, verb, route);
                     var site = SiteOf(invocationSyntax, solutionDirectory);
                     extraNodes.Add(new Node(
                         handlerId, NodeKind.Endpoint, routeText, null, projectName,

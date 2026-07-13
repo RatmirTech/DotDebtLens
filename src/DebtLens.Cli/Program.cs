@@ -37,6 +37,7 @@ internal static class Program
         var ratesUseCase = serviceProvider.GetRequiredService<RatesUseCase>();
         var calibrateUseCase = serviceProvider.GetRequiredService<CalibrateUseCase>();
         var interestUseCase = serviceProvider.GetRequiredService<InterestUseCase>();
+        var convertUseCase = serviceProvider.GetRequiredService<ConvertUseCase>();
 
         var rootCommand = new RootCommand("debtlens — static technical-debt analysis for .NET solutions.")
         {
@@ -60,6 +61,7 @@ internal static class Program
             RatesCommand.Build(ratesUseCase, console),
             CalibrateCommand.Build(calibrateUseCase, console),
             InterestCommand.Build(interestUseCase, console),
+            ConvertCommand.Build(convertUseCase, console),
         };
 
         var configuration = new InvocationConfiguration

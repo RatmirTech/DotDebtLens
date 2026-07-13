@@ -31,9 +31,10 @@ public static class SarifWriter
         IReadOnlyList<CoreComponent>? cycles = null,
         IReadOnlyList<CoreSatdFinding>? satdFindings = null,
         IReadOnlyList<SarifStaleEndpointEntry>? staleEndpoints = null,
-        IReadOnlyList<CoreFeatureFlag>? featureFlags = null)
+        IReadOnlyList<CoreFeatureFlag>? featureFlags = null,
+        IReadOnlyList<SarifCustomRuleEntry>? customRules = null)
     {
-        var log = BuildLog(toolVersion, deadCode, reachableOnlyFromTests, obsoleteWithConsumers, cycles ?? [], satdFindings ?? [], staleEndpoints ?? [], featureFlags ?? []);
+        var log = BuildLog(toolVersion, deadCode, reachableOnlyFromTests, obsoleteWithConsumers, cycles ?? [], satdFindings ?? [], staleEndpoints ?? [], featureFlags ?? [], customRules ?? []);
         using var stream = new MemoryStream();
         log.Save(stream);
         return StripBom(System.Text.Encoding.UTF8.GetString(stream.ToArray()));
@@ -49,9 +50,10 @@ public static class SarifWriter
         IReadOnlyList<CoreSatdFinding> satdFindings,
         IReadOnlyList<SarifStaleEndpointEntry> staleEndpoints,
         IReadOnlyList<CoreFeatureFlag> featureFlags,
+        IReadOnlyList<SarifCustomRuleEntry> customRules,
         CancellationToken cancellationToken)
     {
-        var log = BuildLog(toolVersion, deadCode, reachableOnlyFromTests, obsoleteWithConsumers, cycles, satdFindings, staleEndpoints, featureFlags);
+        var log = BuildLog(toolVersion, deadCode, reachableOnlyFromTests, obsoleteWithConsumers, cycles, satdFindings, staleEndpoints, featureFlags, customRules);
 
         var directory = Path.GetDirectoryName(Path.GetFullPath(path));
         if (!string.IsNullOrEmpty(directory))
@@ -94,7 +96,8 @@ public static class SarifWriter
         IReadOnlyList<CoreComponent> cycles,
         IReadOnlyList<CoreSatdFinding> satdFindings,
         IReadOnlyList<SarifStaleEndpointEntry> staleEndpoints,
-        IReadOnlyList<CoreFeatureFlag> featureFlags)
+        IReadOnlyList<CoreFeatureFlag> featureFlags,
+        IReadOnlyList<SarifCustomRuleEntry> customRules)
     {
         var results = new List<Result>();
 
@@ -202,6 +205,47 @@ public static class SarifWriter
             results.Add(result);
         }
 
+        foreach (var finding in customRules)
+        {
+            var result = new Result
+            {
+                RuleId = finding.RuleId,
+                Level = finding.Severity switch
+                {
+                    "Error" => FailureLevel.Error,
+                    "Warning" => FailureLevel.Warning,
+                    _ => FailureLevel.Note,
+                },
+                Message = new Message { Text = finding.Message },
+                Locations = [],
+            };
+            if (finding.NodeId is not null)
+            {
+                result.SetProperty("nodeId", finding.NodeId);
+            }
+
+            results.Add(result);
+        }
+
+        var builtInRules = new List<ReportingDescriptor>
+        {
+            new() { Id = "DL0001", Name = "DeadCode", ShortDescription = new MultiformatMessageString { Text = "Symbol is unreachable from any known entry point." } },
+            new() { Id = "DL0002", Name = "ReachableOnlyFromTests", ShortDescription = new MultiformatMessageString { Text = "Symbol is reachable only from test code." } },
+            new() { Id = "DL0003", Name = "ObsoleteWithConsumers", ShortDescription = new MultiformatMessageString { Text = "[Obsolete] symbol still has active consumers." } },
+            new() { Id = "DL0004", Name = "CyclicDependency", ShortDescription = new MultiformatMessageString { Text = "Type or project-level circular dependency." } },
+            new() { Id = "DL0005", Name = "Satd", ShortDescription = new MultiformatMessageString { Text = "Self-admitted technical debt comment (TODO/FIXME/HACK/...)." } },
+            new() { Id = "DL0006", Name = "StaleEndpoint", ShortDescription = new MultiformatMessageString { Text = "HTTP endpoint is statically isolated, has zero recent traffic, and was manually confirmed stale." } },
+            new() { Id = "DL0007", Name = "StaleFeatureFlag", ShortDescription = new MultiformatMessageString { Text = "Feature flag has the same value in every known environment." } },
+        };
+
+        // Train 1.0 SDK: a custom IDebtRule's ReportingDescriptor isn't in the fixed built-in list
+        // above - add one per distinct rule actually seen, so an unused custom rule never appears in
+        // the tool-driver metadata.
+        builtInRules.AddRange(customRules
+            .Select(f => (f.RuleId, f.RuleName))
+            .Distinct()
+            .Select(r => new ReportingDescriptor { Id = r.RuleId, Name = r.RuleName }));
+
         var run = new Run
         {
             Tool = new Tool
@@ -211,16 +255,7 @@ public static class SarifWriter
                     Name = ToolName,
                     Version = toolVersion,
                     InformationUri = new Uri("https://github.com/RatmirTech/DotDebtLens"),
-                    Rules =
-                    [
-                        new ReportingDescriptor { Id = "DL0001", Name = "DeadCode", ShortDescription = new MultiformatMessageString { Text = "Symbol is unreachable from any known entry point." } },
-                        new ReportingDescriptor { Id = "DL0002", Name = "ReachableOnlyFromTests", ShortDescription = new MultiformatMessageString { Text = "Symbol is reachable only from test code." } },
-                        new ReportingDescriptor { Id = "DL0003", Name = "ObsoleteWithConsumers", ShortDescription = new MultiformatMessageString { Text = "[Obsolete] symbol still has active consumers." } },
-                        new ReportingDescriptor { Id = "DL0004", Name = "CyclicDependency", ShortDescription = new MultiformatMessageString { Text = "Type or project-level circular dependency." } },
-                        new ReportingDescriptor { Id = "DL0005", Name = "Satd", ShortDescription = new MultiformatMessageString { Text = "Self-admitted technical debt comment (TODO/FIXME/HACK/...)." } },
-                        new ReportingDescriptor { Id = "DL0006", Name = "StaleEndpoint", ShortDescription = new MultiformatMessageString { Text = "HTTP endpoint is statically isolated, has zero recent traffic, and was manually confirmed stale." } },
-                        new ReportingDescriptor { Id = "DL0007", Name = "StaleFeatureFlag", ShortDescription = new MultiformatMessageString { Text = "Feature flag has the same value in every known environment." } },
-                    ],
+                    Rules = builtInRules,
                 },
             },
             Results = results,
@@ -255,3 +290,12 @@ public sealed record SarifDeadCodeEntry(CoreNode Node, string Confidence, IReadO
 public sealed record SarifObsoleteEntry(CoreNode Node, IReadOnlyList<string> Consumers);
 
 public sealed record SarifStaleEndpointEntry(CoreNode Node, IReadOnlyList<string> Reasons);
+
+/// <summary>
+/// ROADMAP-post-mvp.md train 1.0 SDK: one finding from a caller-registered `IDebtRule` (see
+/// AnalyzeUseCase's `customRules` constructor param). Unlike DL0001-DL0007, the rule's
+/// ReportingDescriptor isn't in the fixed built-in list - Formats builds one per distinct
+/// (RuleId, RuleName) pair it actually sees, so an unused custom rule never appears in the SARIF
+/// tool-driver metadata.
+/// </summary>
+public sealed record SarifCustomRuleEntry(string RuleId, string RuleName, string? NodeId, string Message, string Severity);

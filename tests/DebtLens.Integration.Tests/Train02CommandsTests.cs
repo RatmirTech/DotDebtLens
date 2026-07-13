@@ -25,7 +25,7 @@ public class Train02CommandsTests
         Assert.False(result.Transitive);
         Assert.Contains(result.CallSites, s => s.NodeId.Contains("EmailOptionsReader", StringComparison.Ordinal));
         Assert.NotEmpty(result.RemovalLayers);
-        Assert.Contains("T:MultiImpl.EmailOptionsReader", result.RemovalLayers.SelectMany(l => l));
+        Assert.Contains("MultiImpl!T:MultiImpl.EmailOptionsReader", result.RemovalLayers.SelectMany(l => l));
     }
 
     [Fact]
@@ -47,12 +47,12 @@ public class Train02CommandsTests
         var useCase = new ExclusiveUseCase();
 
         var result = await useCase.ExecuteAsync(
-            new ExclusiveRequest(input, ["M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)"]), CancellationToken.None);
+            new ExclusiveRequest(input, ["Shop.Api!M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)"]), CancellationToken.None);
 
         Assert.True(result.InputFound);
         Assert.Empty(result.UnresolvedRoots);
         Assert.Single(result.SelectedRoots);
-        Assert.Contains(result.ExclusiveNodes, n => n.Id == "M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)");
+        Assert.Contains(result.ExclusiveNodes, n => n.Id == "Shop.Api!M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)");
     }
 
     [Fact]
@@ -81,7 +81,7 @@ public class Train02CommandsTests
         Assert.True(result.NewInputFound);
         Assert.NotEmpty(result.AddedNodes);
         Assert.NotEmpty(result.RemovedNodes);
-        Assert.Contains("T:MultiImpl.INotifier", result.AddedNodes);
+        Assert.Contains("MultiImpl!T:MultiImpl.INotifier", result.AddedNodes);
     }
 
     [Fact]

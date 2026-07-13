@@ -97,9 +97,12 @@ public static class InterfaceDispatchLinker
 
     private static IMethodSymbol? ResolveMethodSymbol(string id, IReadOnlyList<Compilation> compilations)
     {
+        // GetFirstSymbolForDeclarationId only understands the bare Roslyn doc-comment ID shape, not
+        // format 2.0's `{Assembly}!` prefix - strip it back off before handing the ID to Roslyn.
+        var docCommentId = SymbolIdGenerator.StripAssemblyPrefix(id);
         foreach (var compilation in compilations)
         {
-            if (DocumentationCommentId.GetFirstSymbolForDeclarationId(id, compilation) is IMethodSymbol method)
+            if (DocumentationCommentId.GetFirstSymbolForDeclarationId(docCommentId, compilation) is IMethodSymbol method)
             {
                 return method;
             }

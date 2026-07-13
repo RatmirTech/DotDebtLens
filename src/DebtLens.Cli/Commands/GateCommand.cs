@@ -26,6 +26,10 @@ internal static class GateCommand
         {
             Description = "Write a markdown summary to this path (for $GITHUB_STEP_SUMMARY-style CI integration).",
         };
+        var sarifOption = new Option<string?>("--sarif")
+        {
+            Description = "Write DL0008 BannedPackage findings (policy.json's bannedPackages) to this SARIF path.",
+        };
 
         var command = new Command("gate", "Evaluate a CLFG report against a policy: absolute thresholds and/or a never-regress ratchet baseline. Exit code is 1 on failure.")
         {
@@ -33,11 +37,12 @@ internal static class GateCommand
             policyOption,
             junitOption,
             markdownOption,
+            sarifOption,
         };
 
         command.SetAction(async (parseResult, cancellationToken) =>
         {
-            var request = new GateRequest(parseResult.GetValue(inputOption)!, parseResult.GetValue(policyOption)!, parseResult.GetValue(junitOption));
+            var request = new GateRequest(parseResult.GetValue(inputOption)!, parseResult.GetValue(policyOption)!, parseResult.GetValue(junitOption), parseResult.GetValue(sarifOption));
             var result = await useCase.ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
 
             if (!result.PolicyFound)

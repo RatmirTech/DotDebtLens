@@ -20,7 +20,7 @@ public class Train03CommandsTests
 
         Assert.True(result.InputFound);
         var finding = Assert.Single(result.Findings, f => f.Pattern == "TODO");
-        Assert.Equal("M:MultiImpl.Bootstrap.RunAsync(System.IServiceProvider,MultiImpl.AuditingService,MediatR.IMediator)", finding.NodeId);
+        Assert.Equal("MultiImpl!M:MultiImpl.Bootstrap.RunAsync(System.IServiceProvider,MultiImpl.AuditingService,MediatR.IMediator)", finding.NodeId);
         Assert.Contains("health check", finding.Text, StringComparison.Ordinal);
     }
 
@@ -32,13 +32,13 @@ public class Train03CommandsTests
 
         var sendEdges = graph.Edges.Where(e => e.Tags.Contains("mediator:send")).ToList();
         var sendEdge = Assert.Single(sendEdges);
-        Assert.Equal("M:MultiImpl.PingHandler.Handle(MultiImpl.PingRequest,System.Threading.CancellationToken)", sendEdge.To);
+        Assert.Equal("MultiImpl!M:MultiImpl.PingHandler.Handle(MultiImpl.PingRequest,System.Threading.CancellationToken)", sendEdge.To);
         Assert.Equal("rta", sendEdge.Certainty);
 
         var publishEdges = graph.Edges.Where(e => e.Tags.Contains("mediator:publish")).ToList();
         Assert.Equal(2, publishEdges.Count);
-        Assert.Contains(publishEdges, e => e.To == "M:MultiImpl.AuditPingedHandler.Handle(MultiImpl.PingedNotification,System.Threading.CancellationToken)");
-        Assert.Contains(publishEdges, e => e.To == "M:MultiImpl.MetricsPingedHandler.Handle(MultiImpl.PingedNotification,System.Threading.CancellationToken)");
+        Assert.Contains(publishEdges, e => e.To == "MultiImpl!M:MultiImpl.AuditPingedHandler.Handle(MultiImpl.PingedNotification,System.Threading.CancellationToken)");
+        Assert.Contains(publishEdges, e => e.To == "MultiImpl!M:MultiImpl.MetricsPingedHandler.Handle(MultiImpl.PingedNotification,System.Threading.CancellationToken)");
     }
 
     [Fact]
@@ -50,15 +50,15 @@ public class Train03CommandsTests
         try
         {
             var cascadeResult = await new ObsoleteCascadeUseCase().ExecuteAsync(
-                new ObsoleteCascadeRequest(input, "M:MultiImpl.AuditingService.RecordBroadcast(System.String)", "no longer needed", changesetPath),
+                new ObsoleteCascadeRequest(input, "MultiImpl!M:MultiImpl.AuditingService.RecordBroadcast(System.String)", "no longer needed", changesetPath),
                 CancellationToken.None);
 
             Assert.True(cascadeResult.RootFound);
             var entryIds = cascadeResult.Changeset!.Entries.Select(e => e.NodeId).ToHashSet(StringComparer.Ordinal);
-            Assert.Contains("M:MultiImpl.AuditingService.RecordBroadcast(System.String)", entryIds);
-            Assert.Contains("M:MultiImpl.IAuditLogger.Log(System.String)", entryIds);
-            Assert.Contains("M:MultiImpl.FileAuditLogger.Log(System.String)", entryIds);
-            Assert.Contains("M:MultiImpl.NullAuditLogger.Log(System.String)", entryIds);
+            Assert.Contains("MultiImpl!M:MultiImpl.AuditingService.RecordBroadcast(System.String)", entryIds);
+            Assert.Contains("MultiImpl!M:MultiImpl.IAuditLogger.Log(System.String)", entryIds);
+            Assert.Contains("MultiImpl!M:MultiImpl.FileAuditLogger.Log(System.String)", entryIds);
+            Assert.Contains("MultiImpl!M:MultiImpl.NullAuditLogger.Log(System.String)", entryIds);
             Assert.All(cascadeResult.Changeset.Entries, e => Assert.False(e.AlreadyObsolete));
 
             var applyResult = await new ApplyUseCase().ExecuteAsync(new ApplyRequest(changesetPath), CancellationToken.None);
@@ -68,7 +68,7 @@ public class Train03CommandsTests
             var aiReportResult = await new AiReportUseCase().ExecuteAsync(new AiReportRequest(input, changesetPath), CancellationToken.None);
             Assert.True(aiReportResult.ChangesetFound);
             Assert.Contains(aiReportResult.Invariants, i => i.Contains("Bootstrap.RunAsync", StringComparison.Ordinal) && i.Contains("RecordBroadcast", StringComparison.Ordinal));
-            Assert.Contains("Deprecate M:MultiImpl.AuditingService.RecordBroadcast(System.String)", aiReportResult.JiraDraft);
+            Assert.Contains("Deprecate MultiImpl!M:MultiImpl.AuditingService.RecordBroadcast(System.String)", aiReportResult.JiraDraft);
         }
         finally
         {

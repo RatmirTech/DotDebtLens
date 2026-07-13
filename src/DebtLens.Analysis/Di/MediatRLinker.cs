@@ -1,5 +1,6 @@
 using DebtLens.Analysis.SymbolIds;
 using DebtLens.Core.Graph;
+using DebtLens.Rules.Abstractions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.FindSymbols;
@@ -15,10 +16,15 @@ namespace DebtLens.Analysis.Di;
 /// only - MediatR's older non-generic `IRequestHandler&lt;TRequest&gt;` (no response) was removed in
 /// MediatR 9+ in favor of `TResponse = Unit`, and isn't resolved here (see docs/limitations.md).
 /// Pipeline behaviors (`IPipelineBehavior&lt;,&gt;`) are not modeled - see docs/limitations.md.
+///
+/// Train 1.0: the reference implementation of the <see cref="IDispatchLinker"/> SDK extension point -
+/// this used to be a hardcoded static call in `AnalyzeUseCase`; it is now just the first entry in the
+/// linker list that use case iterates (see its constructor), the same mechanism a third-party linker
+/// would register through.
 /// </summary>
-public static class MediatRLinker
+public sealed class MediatRLinker : IDispatchLinker
 {
-    public static async Task<IReadOnlyList<Edge>> LinkAsync(
+    public async Task<IReadOnlyList<Edge>> LinkAsync(
         Solution solution,
         IReadOnlyList<(string ProjectName, Compilation Compilation)> loadedProjects,
         CancellationToken cancellationToken)

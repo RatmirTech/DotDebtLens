@@ -29,7 +29,7 @@ public class AnalyzeExcludeGlobTests
 
             Assert.DoesNotContain(graph.Nodes, n => n.Id.Contains("OrdersController", StringComparison.Ordinal));
             // Unexcluded types (Shop.Core) must be unaffected.
-            Assert.Contains(graph.Nodes, n => n.Id == "T:Shop.Core.IOrderService");
+            Assert.Contains(graph.Nodes, n => n.Id == "Shop.Core!T:Shop.Core.IOrderService");
         }
         finally
         {

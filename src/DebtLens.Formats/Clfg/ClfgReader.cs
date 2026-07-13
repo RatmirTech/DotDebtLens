@@ -11,14 +11,24 @@ namespace DebtLens.Formats.Clfg;
 /// </summary>
 public static class ClfgReader
 {
-    public static async Task<(ClfgManifest Manifest, ClfgGraph Graph)> ReadAsync(string path, CancellationToken cancellationToken)
+    public static Task<(ClfgManifest Manifest, ClfgGraph Graph)> ReadAsync(string path, CancellationToken cancellationToken) =>
+        ReadCoreAsync(path, enforceVersion: true, cancellationToken);
+
+    /// <summary>Reads a container of any schemaVersion, skipping the major-version guard. Only for `debtlens convert` (ROADMAP-post-mvp.md train 1.0) - every other reader must go through <see cref="ReadAsync"/> so an unmigrated 1.x report is rejected, not silently misread as 2.x.</summary>
+    public static Task<(ClfgManifest Manifest, ClfgGraph Graph)> ReadAnyVersionAsync(string path, CancellationToken cancellationToken) =>
+        ReadCoreAsync(path, enforceVersion: false, cancellationToken);
+
+    private static async Task<(ClfgManifest Manifest, ClfgGraph Graph)> ReadCoreAsync(string path, bool enforceVersion, CancellationToken cancellationToken)
     {
         using var archive = ZipFile.OpenRead(path);
 
         var manifest = await ReadEntryAsync<ClfgManifest>(archive, "manifest.json", cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidDataException($"{path}: manifest.json missing from container.");
 
-        EnsureSupportedSchemaVersion(manifest.SchemaVersion);
+        if (enforceVersion)
+        {
+            EnsureSupportedSchemaVersion(manifest.SchemaVersion);
+        }
 
         var nodes = new List<Node>();
         foreach (var entry in ShardEntries(archive, "nodes-"))

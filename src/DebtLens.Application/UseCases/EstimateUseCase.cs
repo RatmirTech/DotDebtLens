@@ -1,13 +1,20 @@
 using System.Text.Json;
 using DebtLens.Application.Estimation;
+using DebtLens.Rules.Abstractions;
 
 namespace DebtLens.Application.UseCases;
 
-/// <summary>ROADMAP-post-mvp.md 0.5: `estimate` - change-set -&gt; n_c vector -&gt; Monte Carlo -&gt; P50/P80 hours (+ capacity share). No point estimates.</summary>
-public sealed class EstimateUseCase
+/// <summary>
+/// ROADMAP-post-mvp.md 0.5: `estimate` - change-set -&gt; n_c vector -&gt; Monte Carlo -&gt; P50/P80 hours
+/// (+ capacity share). No point estimates. Train 1.0 SDK extension point: <paramref
+/// name="customProfileProviders"/> (constructor param, default empty) lets a caller register a custom
+/// <see cref="IWorkProfileProvider"/> - checked after built-in name match and file-path both fail,
+/// exactly like a hand-written profile file would be.
+/// </summary>
+public sealed class EstimateUseCase(IReadOnlyList<IWorkProfileProvider>? customProfileProviders = null)
 {
-    // CA1822: kept as an instance member on purpose - registered as a DI service (AGENTS.md §5).
-    #pragma warning disable CA1822
+    private readonly IReadOnlyList<IWorkProfileProvider> _customProfileProviders = customProfileProviders ?? [];
+
     public async Task<EstimateResult> ExecuteAsync(EstimateRequest request, CancellationToken cancellationToken)
     {
         var profile = BuiltInWorkProfiles.FindByName(request.ProfileName);
@@ -15,6 +22,8 @@ public sealed class EstimateUseCase
         {
             profile = JsonSerializer.Deserialize<WorkProfile>(await File.ReadAllTextAsync(request.ProfileName, cancellationToken).ConfigureAwait(false), JsonOptions);
         }
+
+        profile ??= _customProfileProviders.Select(p => p.GetProfile()).FirstOrDefault(p => p.Name == request.ProfileName);
 
         if (profile is null)
         {
@@ -51,7 +60,6 @@ public sealed class EstimateUseCase
 
         return new EstimateResult(true, true, true, counts, missingRates, distribution.P50, distribution.P80, p50Weeks, p80Weeks);
     }
-    #pragma warning restore CA1822
 
     /// <summary>A changeset.json (Root/Reason/Entries) counts as one "delete-symbol" unit per entry; anything else is read as a plain {"category": count} map.</summary>
     private static async Task<Dictionary<string, int>> ResolveCountsAsync(string scopePath, CancellationToken cancellationToken)

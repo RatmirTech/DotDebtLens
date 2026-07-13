@@ -1,16 +1,8 @@
+using DebtLens.Rules.Abstractions;
+
 namespace DebtLens.Application.Estimation;
 
-/// <summary>
-/// ROADMAP-post-mvp.md 0.5: a declarative set of homogeneous work-unit categories (`.debtlens/
-/// profiles/*.json` - JSON, not the roadmap's `*.yml`, for the same reason as 0.3's policy.json: no
-/// YAML library is a dependency anywhere in this solution). Money is never a unit here - only hours
-/// and capacity (skill-independent product requirement carried over from the roadmap's own header).
-/// </summary>
-public sealed record WorkCategory(string Name, string Description);
-
-public sealed record WorkProfile(string Name, IReadOnlyList<WorkCategory> Categories);
-
-/// <summary>Built-in profiles shipped with the tool - a user's own `.debtlens/profiles/*.json` is just another WorkProfile on disk, these are simply pre-populated ones `estimate --profile <name>` recognizes without a file.</summary>
+/// <summary>Built-in profiles shipped with the tool - a user's own `.debtlens/profiles/*.json` is just another WorkProfile on disk, these are simply pre-populated ones `estimate --profile <name>` recognizes without a file. WorkProfile/WorkCategory themselves moved to DebtLens.Rules.Abstractions in train 1.0 so a custom IWorkProfileProvider (SDK extension point) can return one without depending on Application.</summary>
 public static class BuiltInWorkProfiles
 {
     /// <summary>Matches what obsolete-cascade's changeset.json actually contains - one entry per symbol proposed for [Obsolete], no finer classification attempted.</summary>

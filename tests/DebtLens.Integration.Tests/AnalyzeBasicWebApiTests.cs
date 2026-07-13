@@ -23,28 +23,28 @@ public class AnalyzeBasicWebApiTests
         var (_, graph) = await AnalyzeAsync();
 
         var controllerToService = Assert.Single(graph.Edges, e =>
-            e.From == "M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)" &&
-            e.To == "M:Shop.Core.IOrderService.Get(System.Guid)");
+            e.From == "Shop.Api!M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)" &&
+            e.To == "Shop.Core!M:Shop.Core.IOrderService.Get(System.Guid)");
         Assert.Equal("calls", controllerToService.Kind);
         Assert.Null(controllerToService.ViaDi);
 
         var serviceInterfaceToImpl = Assert.Single(graph.Edges, e =>
-            e.From == "M:Shop.Core.IOrderService.Get(System.Guid)" &&
-            e.To == "M:Shop.Core.OrderService.Get(System.Guid)");
+            e.From == "Shop.Core!M:Shop.Core.IOrderService.Get(System.Guid)" &&
+            e.To == "Shop.Core!M:Shop.Core.OrderService.Get(System.Guid)");
         Assert.Equal("calls", serviceInterfaceToImpl.Kind);
         Assert.NotNull(serviceInterfaceToImpl.ViaDi);
         Assert.Equal("Scoped", serviceInterfaceToImpl.ViaDi.Lifetime);
         Assert.False(serviceInterfaceToImpl.ViaDi.Conditional);
 
         var serviceToRepository = Assert.Single(graph.Edges, e =>
-            e.From == "M:Shop.Core.OrderService.Get(System.Guid)" &&
-            e.To == "M:Shop.Core.IOrderRepository.Get(System.Guid)");
+            e.From == "Shop.Core!M:Shop.Core.OrderService.Get(System.Guid)" &&
+            e.To == "Shop.Core!M:Shop.Core.IOrderRepository.Get(System.Guid)");
         Assert.Equal("calls", serviceToRepository.Kind);
         Assert.Null(serviceToRepository.ViaDi);
 
         var repositoryInterfaceToImpl = Assert.Single(graph.Edges, e =>
-            e.From == "M:Shop.Core.IOrderRepository.Get(System.Guid)" &&
-            e.To == "M:Shop.Core.OrderRepository.Get(System.Guid)");
+            e.From == "Shop.Core!M:Shop.Core.IOrderRepository.Get(System.Guid)" &&
+            e.To == "Shop.Core!M:Shop.Core.OrderRepository.Get(System.Guid)");
         Assert.Equal("calls", repositoryInterfaceToImpl.Kind);
         Assert.NotNull(repositoryInterfaceToImpl.ViaDi);
         Assert.Equal("Scoped", repositoryInterfaceToImpl.ViaDi.Lifetime);
@@ -56,17 +56,17 @@ public class AnalyzeBasicWebApiTests
         var (_, graph) = await AnalyzeAsync();
 
         var edgeToService = graph.Edges.Single(e =>
-            e.From == "M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)" &&
-            e.To == "M:Shop.Core.IOrderService.Get(System.Guid)");
+            e.From == "Shop.Api!M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)" &&
+            e.To == "Shop.Core!M:Shop.Core.IOrderService.Get(System.Guid)");
         var ifBranch = Assert.Single(edgeToService.Conditions);
         Assert.Equal("true", ifBranch.Outcome);
 
         var edgeToOk = graph.Edges.Single(e =>
-            e.From == "M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)" &&
-            e.To == "M:Microsoft.AspNetCore.Mvc.ControllerBase.Ok(System.Object)");
+            e.From == "Shop.Api!M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)" &&
+            e.To == "Microsoft.AspNetCore.Mvc.Core!M:Microsoft.AspNetCore.Mvc.ControllerBase.Ok(System.Object)");
         Assert.Contains(edgeToOk.Conditions, c => c.Outcome == "false"); // "order is null ? NotFound() : Ok(order)"
 
-        var controllerMethod = graph.Nodes.Single(n => n.Id == "M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)");
+        var controllerMethod = graph.Nodes.Single(n => n.Id == "Shop.Api!M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)");
         Assert.True(controllerMethod.Metrics!.Cyclomatic > 1, "Expected cyclomatic > 1 from the if/ternary in GetById.");
     }
 

@@ -12,7 +12,7 @@ public class Train04CommandsTests
     private static readonly string RepoRoot = FindRepoRoot();
     private static readonly string BasicWebApiSln = Path.Combine(RepoRoot, "tests", "fixtures", "BasicWebApi", "BasicWebApi.sln");
     private static readonly string MultiImplSln = Path.Combine(RepoRoot, "tests", "fixtures", "MultiImpl", "MultiImpl.sln");
-    private const string GetByIdId = "M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)";
+    private const string GetByIdId = "Shop.Api!M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)";
 
     [Fact]
     public async Task Import_usage_attaches_runtime_evidence_to_the_matching_http_entrypoint()

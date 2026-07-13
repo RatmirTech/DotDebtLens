@@ -123,7 +123,7 @@ public class Train05CommandsTests
     {
         var input = await AnalyzeWithChurnAsync(MultiImplSln);
         var (_, graph) = await DebtLens.Formats.Clfg.ClfgReader.ReadAsync(Path.Combine(input, "clfg.zip"), CancellationToken.None);
-        var nodeWithMetrics = Assert.Single(graph.Nodes, n => n.Id == "M:MultiImpl.Bootstrap.RunAsync(System.IServiceProvider,MultiImpl.AuditingService,MediatR.IMediator)");
+        var nodeWithMetrics = Assert.Single(graph.Nodes, n => n.Id == "MultiImpl!M:MultiImpl.Bootstrap.RunAsync(System.IServiceProvider,MultiImpl.AuditingService,MediatR.IMediator)");
         Assert.NotNull(nodeWithMetrics.Metrics?.Churn30);
 
         var result = await new InterestUseCase().ExecuteAsync(
@@ -143,7 +143,7 @@ public class Train05CommandsTests
         var input = await AnalyzeAsync(MultiImplSln);
 
         var result = await new InterestUseCase().ExecuteAsync(
-            new InterestRequest(input, "M:MultiImpl.Bootstrap.RunAsync(System.IServiceProvider,MultiImpl.AuditingService,MediatR.IMediator)", 1.0, null, null),
+            new InterestRequest(input, "MultiImpl!M:MultiImpl.Bootstrap.RunAsync(System.IServiceProvider,MultiImpl.AuditingService,MediatR.IMediator)", 1.0, null, null),
             CancellationToken.None);
 
         Assert.True(result.NodeFound);

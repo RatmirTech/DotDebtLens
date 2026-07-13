@@ -22,16 +22,16 @@ public class AnalyzeObsoleteZooTests
             var (_, graph) = await ClfgReader.ReadAsync(clfgPath, CancellationToken.None);
             var obsolete = graph.Nodes.Where(n => n.Obsolete.IsObsolete).ToDictionary(n => n.Id);
 
-            Assert.Equal("Removed in v3; will throw at runtime", obsolete["M:ObsoleteZoo.OrderCalculator.CalculateDangerousDiscount(System.Decimal)"].Obsolete.Message);
-            Assert.True(obsolete["M:ObsoleteZoo.OrderCalculator.CalculateDangerousDiscount(System.Decimal)"].Obsolete.IsError);
+            Assert.Equal("Removed in v3; will throw at runtime", obsolete["ObsoleteZoo!M:ObsoleteZoo.OrderCalculator.CalculateDangerousDiscount(System.Decimal)"].Obsolete.Message);
+            Assert.True(obsolete["ObsoleteZoo!M:ObsoleteZoo.OrderCalculator.CalculateDangerousDiscount(System.Decimal)"].Obsolete.IsError);
 
-            Assert.Equal("Use ModernGadget instead", obsolete["M:ObsoleteZoo.OrderCalculator.CalculateLegacyDiscount(System.Decimal)"].Obsolete.Message);
-            Assert.Equal("Use ModernGadget instead", obsolete["T:ObsoleteZoo.LegacyGadget"].Obsolete.Message);
+            Assert.Equal("Use ModernGadget instead", obsolete["ObsoleteZoo!M:ObsoleteZoo.OrderCalculator.CalculateLegacyDiscount(System.Decimal)"].Obsolete.Message);
+            Assert.Equal("Use ModernGadget instead", obsolete["ObsoleteZoo!T:ObsoleteZoo.LegacyGadget"].Obsolete.Message);
 
-            Assert.Null(obsolete["T:ObsoleteZoo.LegacyWidget"].Obsolete.Message);
-            Assert.Null(obsolete["P:ObsoleteZoo.OrderCalculator.LegacyTaxRate"].Obsolete.Message);
+            Assert.Null(obsolete["ObsoleteZoo!T:ObsoleteZoo.LegacyWidget"].Obsolete.Message);
+            Assert.Null(obsolete["ObsoleteZoo!P:ObsoleteZoo.OrderCalculator.LegacyTaxRate"].Obsolete.Message);
 
-            Assert.DoesNotContain("M:ObsoleteZoo.OrderCalculator.CalculateTotal(System.Decimal)", obsolete.Keys);
+            Assert.DoesNotContain("ObsoleteZoo!M:ObsoleteZoo.OrderCalculator.CalculateTotal(System.Decimal)", obsolete.Keys);
         }
         finally
         {
@@ -53,11 +53,11 @@ public class AnalyzeObsoleteZooTests
 
             var mergedGroup = result.Groups.Single(g => g.Key == "Use ModernGadget instead");
             Assert.Equal(2, mergedGroup.Findings.Count);
-            Assert.Contains(mergedGroup.Findings, f => f.Id == "M:ObsoleteZoo.OrderCalculator.CalculateLegacyDiscount(System.Decimal)");
-            Assert.Contains(mergedGroup.Findings, f => f.Id == "T:ObsoleteZoo.LegacyGadget");
+            Assert.Contains(mergedGroup.Findings, f => f.Id == "ObsoleteZoo!M:ObsoleteZoo.OrderCalculator.CalculateLegacyDiscount(System.Decimal)");
+            Assert.Contains(mergedGroup.Findings, f => f.Id == "ObsoleteZoo!T:ObsoleteZoo.LegacyGadget");
 
-            var consumedMethod = mergedGroup.Findings.Single(f => f.Id == "M:ObsoleteZoo.OrderCalculator.CalculateLegacyDiscount(System.Decimal)");
-            Assert.Contains("M:ObsoleteZoo.CheckoutFlow.ApplyDiscount(System.Decimal)", consumedMethod.Consumers);
+            var consumedMethod = mergedGroup.Findings.Single(f => f.Id == "ObsoleteZoo!M:ObsoleteZoo.OrderCalculator.CalculateLegacyDiscount(System.Decimal)");
+            Assert.Contains("ObsoleteZoo!M:ObsoleteZoo.CheckoutFlow.ApplyDiscount(System.Decimal)", consumedMethod.Consumers);
         }
         finally
         {

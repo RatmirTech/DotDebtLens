@@ -13,6 +13,7 @@ using DebtLens.Formats.Clfg;
 using DebtLens.Formats.Sarif;
 using DebtLens.Formats.Summary;
 using DebtLens.Reachability;
+using DebtLens.Rules.Abstractions;
 using DebtLens.Workspace;
 
 namespace DebtLens.Application.UseCases;
@@ -23,9 +24,21 @@ namespace DebtLens.Application.UseCases;
 /// (PackageUsageMapper), condense the call graph into cycles (SccComputer), detect entrypoints and
 /// keep-heuristics (EntrypointDetector/KeepHeuristicScanner), compute reachability, and write
 /// summary.json + clfg.zip + findings.sarif (mvp-cli.md §2.4, ROADMAP-post-mvp.md train 0.2).
+///
+/// Train 1.0 SDK extension points (constructor params, both default to a sensible built-in list -
+/// see docs/clfg-schema/CHANGELOG.md 2.0.0 entry): <paramref name="dispatchLinkers"/> runs after
+/// DI/interface dispatch, each contributing its own `calls` edges the same way `MediatRLinker` (the
+/// reference implementation) always did; <paramref name="customRules"/> run once the graph is fully
+/// built and their findings are appended to findings.sarif alongside the built-in DL00xx rules.
 /// </summary>
-public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
+public sealed class AnalyzeUseCase(
+    WorkspaceLoader workspaceLoader,
+    IReadOnlyList<IDispatchLinker>? dispatchLinkers = null,
+    IReadOnlyList<IDebtRule>? customRules = null)
 {
+    private readonly IReadOnlyList<IDispatchLinker> _dispatchLinkers = dispatchLinkers ?? [new DebtLens.Analysis.Di.MediatRLinker()];
+    private readonly IReadOnlyList<IDebtRule> _customRules = customRules ?? [];
+
     public async Task<AnalyzeResult> ExecuteAsync(AnalyzeRequest request, IAnalysisProgress progress, CancellationToken cancellationToken)
     {
         if (!File.Exists(request.SolutionPath))
@@ -144,7 +157,11 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
             walkableProjects.Select(p => p.Compilation).ToList(),
             cancellationToken).ConfigureAwait(false);
 
-        var mediatREdges = await MediatRLinker.LinkAsync(loaded.Solution, walkableProjects, cancellationToken).ConfigureAwait(false);
+        var dispatchLinkerEdges = new List<Edge>();
+        foreach (var linker in _dispatchLinkers)
+        {
+            dispatchLinkerEdges.AddRange(await linker.LinkAsync(loaded.Solution, walkableProjects, cancellationToken).ConfigureAwait(false));
+        }
 
         var mergedNodes = MergeNodeTags(
             [.. raw.Nodes, .. diResult.StubNodes, .. entrypointResult.ExtraNodes],
@@ -173,7 +190,7 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
 
         var graph = new ClfgGraph(
             nodesWithChurn,
-            [.. raw.Edges, .. linkedEdges, .. mediatREdges, .. entrypointResult.ExtraEdges, .. packageEdges],
+            [.. raw.Edges, .. linkedEdges, .. dispatchLinkerEdges, .. entrypointResult.ExtraEdges, .. packageEdges],
             raw.Branches,
             entrypointResult.Entrypoints,
             packages,
@@ -194,7 +211,7 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
             AggregateWarnings(warnings));
 
         await ClfgWriter.WriteAsync(Path.Combine(request.OutputDirectory, "clfg.zip"), manifestInput, graph, cancellationToken).ConfigureAwait(false);
-        await WriteFindingsAsync(Path.Combine(request.OutputDirectory, "findings.sarif"), graph, cancellationToken).ConfigureAwait(false);
+        await WriteFindingsAsync(Path.Combine(request.OutputDirectory, "findings.sarif"), graph, _customRules, cancellationToken).ConfigureAwait(false);
 
         var outcome = isDegraded ? AnalyzeOutcome.Degraded : AnalyzeOutcome.Success;
         return new AnalyzeResult(outcome, summary, ErrorMessage: null);
@@ -314,7 +331,7 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
     }
 
     /// <summary>Skill §7: DL0001 DeadCode / DL0002 ReachableOnlyFromTests / DL0003 ObsoleteWithConsumers, all computed with `--roots auto` (the default root selection).</summary>
-    private static async Task WriteFindingsAsync(string path, ClfgGraph graph, CancellationToken cancellationToken)
+    private static async Task WriteFindingsAsync(string path, ClfgGraph graph, IReadOnlyList<IDebtRule> customRules, CancellationToken cancellationToken)
     {
         var reachability = ReachabilityEngine.Compute(graph, "auto");
 
@@ -338,9 +355,13 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
             .Select(f => new SarifStaleEndpointEntry(f.Node, f.Reasons))
             .ToList();
 
+        var customRuleFindings = customRules
+            .SelectMany(rule => rule.Evaluate(graph).Select(f => new SarifCustomRuleEntry(rule.RuleId, rule.RuleName, f.NodeId, f.Message, f.Severity.ToString())))
+            .ToList();
+
         await SarifWriter.WriteAsync(
             path, ToolVersion.Current, deadCodeEntries, reachability.ReachableOnlyFromTests, obsoleteWithConsumers,
-            graph.Components, graph.SatdFindings, staleEndpoints, graph.FeatureFlags, cancellationToken)
+            graph.Components, graph.SatdFindings, staleEndpoints, graph.FeatureFlags, customRuleFindings, cancellationToken)
             .ConfigureAwait(false);
     }
 

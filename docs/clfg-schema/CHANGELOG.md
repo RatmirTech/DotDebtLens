@@ -4,6 +4,61 @@ Every entry here corresponds to a schema-affecting PR under the procedure in
 skills/debtlens-clfg-format/SKILL.md §8: schema PR → golden regeneration (`tools/update-golden.sh`)
 → `format-change` issue for the UI repo → green contract tests on both sides.
 
+## 2.0.0 - ROADMAP-post-mvp.md train 1.0 ("Платформа и агенты"), CLI/format scope only
+
+**Breaking.** The one major bump the whole 1.x line deferred (see the "незакрытые долги MVP" table
+at the top of ROADMAP-post-mvp.md and the 1.1.0 entry below).
+
+- **Every symbol-derived ID is now `{Assembly}!{DocCommentId}`** instead of a bare Roslyn
+  documentation-comment ID. `SymbolIdGenerator.GetId` is the single chokepoint every walker/linker
+  goes through, so this is a one-line change with total coverage - not a per-caller migration.
+  Closes the doc-comment-ID collision 1.1's `Node.Assembly` field could only flag (`DLW011
+  AmbiguousDocId`), not prevent: two same-named types in different projects, and the synthesized
+  top-level `Main` across multiple entrypoint projects (the recurring `ToDictionary` collision bug
+  hit twice during trains 0.2/0.4 - see docs/post-mvp-0.5-status.md), now get distinct IDs because
+  their containing assemblies differ.
+- **No dual-read shim.** Unlike every additive 1.x minor, `ClfgReader` rejects a 1.x file outright
+  (its existing major-version guard already did this generically - no new code was needed there).
+  The only supported path from a 1.x report to 2.0 is the new **`debtlens convert
+  old.clfg.zip new.clfg.zip`** command: it re-derives every node/edge/entrypoint/branch/component ID
+  from each node's own `Assembly` field (present since 1.1) and remaps every reference consistently;
+  a node with no `Assembly` (project/package nodes, which were never doc-comment IDs to begin with)
+  passes through unchanged. Re-running `analyze` is the other, simpler path and is always preferred
+  when the source is still available.
+- **Removed**: the unused `SymbolIdGenerator.TopLevelMainId` constant (dead code - the actual
+  top-level-`Main` ID has always come from `GetId(compilation.GetEntryPoint(...))`, never from this
+  constant; see docs/limitations.md).
+- Out of this train's scope in this build (CLI/format only, per project decision): the backend API,
+  Jira integration, and the rest of the roadmap's "Платформа и агенты" vision - see
+  docs/post-mvp-1.0-status.md for the full breakdown of what shipped vs. what didn't.
+- **New tool `debtlens-mcp`** (`src/DebtLens.Mcp`, packed separately as `DebtLens.Mcp`): a local MCP
+  server (stdio transport, official `ModelContextProtocol` C# SDK) exposing six tools over a
+  `debtlens analyze` output - `get_change_set`, `get_flow`, `get_consumers`, `get_migration_plan`,
+  `get_context_pack` (thin wrapper over `ai-report`'s logic), `verify_change_set` (re-checks a
+  changeset.json's node IDs against the CURRENT report, catching drift before an agent acts on a
+  stale one). Every tool is read-only over local files - no network calls, no Roslyn Workspace, same
+  offline posture as the CLI (skill invariant I-2).
+- **SDK extension points** (`DebtLens.Rules.Abstractions`, previously an empty placeholder from stage
+  0): `IDebtRule` (a custom SARIF-emitting rule - `AnalyzeUseCase`'s new `customRules` constructor
+  param runs each one against the built graph and appends its findings to findings.sarif, with a
+  dynamically-added `ReportingDescriptor` per distinct rule actually seen), `IDispatchLinker` (a
+  custom dispatch-resolution pass with live Roslyn `Solution`/`Compilation` access - `MediatRLinker`
+  is now the reference implementation, converted from a hardcoded static call in `AnalyzeUseCase` to
+  the first entry in the `dispatchLinkers` constructor param's list), `IWorkProfileProvider` (a custom
+  `estimate --profile` source, checked by `EstimateUseCase` after a built-in name and a file path both
+  fail; `WorkProfile`/`WorkCategory` moved here from `DebtLens.Application.Estimation` so a provider
+  doesn't need an Application reference). None of the three have an assembly-scanning/plugin-discovery
+  mechanism in this build - a caller registers instances directly via the relevant use case's
+  constructor (see docs/limitations.md).
+- **Managed banned-libraries policy**: `policy.json`'s `bannedPackages` upgraded from a bare package-ID
+  list (0.3) to a rule list - `{"id", "reason", "graceUntil"}` - cross-referenced against the report's
+  `packages.json` usage exactly as before, but a package still in use past its `graceUntil` now fails
+  the gate while one still within grace is reported without failing the run. New `gate --sarif <path>`
+  writes these findings as **DL0008 BannedPackage** (Error if blocking, Note if in grace), reusing the
+  train 1.0 `IDebtRule`/`SarifCustomRuleEntry` plumbing rather than inventing a second finding format.
+  This is a breaking change to policy.json's own shape, not to CLFG - policy.json was never part of
+  the CLFG schema/version contract.
+
 ## (no bump) - ROADMAP-post-mvp.md train 0.5 ("Оценка и калибровка")
 
 CLFG stays at **1.3.0** - this train deliberately does NOT touch the graph format. Work

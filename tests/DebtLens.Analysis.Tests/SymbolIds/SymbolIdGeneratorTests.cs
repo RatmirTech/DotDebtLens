@@ -23,11 +23,11 @@ public class SymbolIdGeneratorTests
 
         var id = SymbolIdGenerator.GetId(method);
 
-        Assert.Equal("M:Shop.Api.OrdersController.GetById(System.Guid)", id);
+        Assert.Equal("Snippet!M:Shop.Api.OrdersController.GetById(System.Guid)", id);
     }
 
     [Fact]
-    public void GetId_on_type_starts_with_T_prefix()
+    public void GetId_on_type_starts_with_assembly_bang_T_prefix()
     {
         var compilation = Compile("""
             namespace Shop.Core;
@@ -39,7 +39,7 @@ public class SymbolIdGeneratorTests
 
         var type = compilation.GetTypeByMetadataName("Shop.Core.IOrderService")!;
 
-        Assert.Equal("T:Shop.Core.IOrderService", SymbolIdGenerator.GetId(type));
+        Assert.Equal("Snippet!T:Shop.Core.IOrderService", SymbolIdGenerator.GetId(type));
     }
 
     [Fact]
@@ -67,15 +67,9 @@ public class SymbolIdGeneratorTests
     }
 
     [Fact]
-    public void GetMinimalApiHandlerId_follows_program_hash_endpoint_pattern()
+    public void GetMinimalApiHandlerId_follows_assembly_bang_program_hash_endpoint_pattern()
     {
-        Assert.Equal("M:Program#endpoint:GET:/api/orders/{id}", SymbolIdGenerator.GetMinimalApiHandlerId("GET", "/api/orders/{id}"));
-    }
-
-    [Fact]
-    public void TopLevelMainId_is_the_fixed_synthesized_main_id()
-    {
-        Assert.Equal("M:Program.<Main>$", SymbolIdGenerator.TopLevelMainId);
+        Assert.Equal("Shop.Api!M:Program#endpoint:GET:/api/orders/{id}", SymbolIdGenerator.GetMinimalApiHandlerId("Shop.Api", "GET", "/api/orders/{id}"));
     }
 
     [Fact]

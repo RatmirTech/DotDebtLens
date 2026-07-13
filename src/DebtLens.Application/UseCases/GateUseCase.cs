@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DebtLens.Core.Graph;
 using DebtLens.Formats.Clfg;
+using DebtLens.Formats.Sarif;
 using DebtLens.Reachability;
 
 namespace DebtLens.Application.UseCases;
@@ -24,6 +25,7 @@ public sealed class GateUseCase
 
         var policy = JsonSerializer.Deserialize<GatePolicy>(await File.ReadAllTextAsync(request.PolicyPath, cancellationToken).ConfigureAwait(false), JsonOptions)
             ?? new GatePolicy();
+        var bannedPackageRules = policy.BannedPackages ?? [];
 
         var clfgPath = ClfgInputResolver.ResolveClfgPath(request.InputPath);
         if (clfgPath is null)
@@ -32,7 +34,7 @@ public sealed class GateUseCase
         }
 
         var (_, graph) = await ClfgReader.ReadAsync(clfgPath, cancellationToken).ConfigureAwait(false);
-        var metrics = ComputeMetrics(graph, policy.BannedPackages ?? []);
+        var metrics = ComputeMetrics(graph, bannedPackageRules);
 
         var checks = new List<GateCheck>();
         AddThresholdCheck(checks, "maxDeadCodeHigh", policy.MaxDeadCodeHigh, metrics.DeadCodeHigh);
@@ -40,10 +42,20 @@ public sealed class GateUseCase
         AddThresholdCheck(checks, "maxCycles", policy.MaxCycles, metrics.Cycles);
         AddThresholdCheck(checks, "maxSatd", policy.MaxSatd, metrics.Satd);
 
+        var inGraceOnly = metrics.BannedPackagesInUse.Except(metrics.BannedPackagesBlocking, StringComparer.OrdinalIgnoreCase).ToList();
         checks.Add(new GateCheck(
             "bannedPackages",
-            metrics.BannedPackagesInUse.Count == 0,
-            metrics.BannedPackagesInUse.Count == 0 ? "no banned package in use" : $"banned package(s) in use: {string.Join(", ", metrics.BannedPackagesInUse)}"));
+            metrics.BannedPackagesBlocking.Count == 0,
+            metrics.BannedPackagesInUse.Count == 0
+                ? "no banned package in use"
+                : metrics.BannedPackagesBlocking.Count == 0
+                    ? $"banned package(s) still within grace period: {string.Join(", ", inGraceOnly)}"
+                    : $"banned package(s) in use past grace: {string.Join(", ", metrics.BannedPackagesBlocking)}"));
+
+        if (request.SarifOutputPath is not null)
+        {
+            await WriteBannedPackageSarifAsync(request.SarifOutputPath, bannedPackageRules, metrics, cancellationToken).ConfigureAwait(false);
+        }
 
         var baselineWritten = false;
         if (policy.Ratchet)
@@ -79,20 +91,48 @@ public sealed class GateUseCase
     }
     #pragma warning restore CA1822
 
-    private static GateMetrics ComputeMetrics(ClfgGraph graph, IReadOnlyList<string> bannedPackages)
+    private static GateMetrics ComputeMetrics(ClfgGraph graph, IReadOnlyList<BannedPackageRule> bannedPackageRules)
     {
         var deadCode = ReachabilityEngine.Compute(graph, "auto").DeadCode;
         var high = deadCode.Count(f => f.Confidence == Confidence.High);
         var medium = deadCode.Count(f => f.Confidence == Confidence.Medium);
         var cycles = graph.Components.Count(c => c.Level is ComponentLevel.Type or ComponentLevel.Project);
         var satd = graph.SatdFindings.Count;
-        var bannedInUse = graph.Packages
-            .Where(p => p.UsageCount > 0 && bannedPackages.Contains(p.Id, StringComparer.OrdinalIgnoreCase))
+
+        var rulesById = bannedPackageRules.ToDictionary(r => r.Id, StringComparer.OrdinalIgnoreCase);
+        var inUse = graph.Packages
+            .Where(p => p.UsageCount > 0 && rulesById.ContainsKey(p.Id))
             .Select(p => p.Id)
             .OrderBy(x => x, StringComparer.Ordinal)
             .ToList();
+        var blocking = inUse
+            .Where(id => rulesById[id].GraceUntil is not { } graceUntil || graceUntil <= DateTimeOffset.UtcNow)
+            .ToList();
 
-        return new GateMetrics(high, medium, cycles, satd, bannedInUse);
+        return new GateMetrics(high, medium, cycles, satd, inUse, blocking);
+    }
+
+    private static async Task WriteBannedPackageSarifAsync(
+        string path, IReadOnlyList<BannedPackageRule> bannedPackageRules, GateMetrics metrics, CancellationToken cancellationToken)
+    {
+        var rulesById = bannedPackageRules.ToDictionary(r => r.Id, StringComparer.OrdinalIgnoreCase);
+        var blockingSet = metrics.BannedPackagesBlocking.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var findings = metrics.BannedPackagesInUse.Select(id =>
+        {
+            var rule = rulesById[id];
+            var reasonSuffix = rule.Reason is null ? "" : $": {rule.Reason}";
+            var isBlocking = blockingSet.Contains(id);
+            var message = isBlocking
+                ? $"Package '{id}' is banned{reasonSuffix} and still in use."
+                : $"Package '{id}' is banned{reasonSuffix} but within its grace period until {rule.GraceUntil:yyyy-MM-dd}.";
+            return new SarifCustomRuleEntry("DL0008", "BannedPackage", null, message, isBlocking ? "Error" : "Note");
+        }).ToList();
+
+        await File.WriteAllTextAsync(
+            path,
+            SarifWriter.Serialize(ToolVersion.Current, [], [], [], customRules: findings),
+            cancellationToken).ConfigureAwait(false);
     }
 
     private static void AddThresholdCheck(List<GateCheck> checks, string name, int? max, int actual)

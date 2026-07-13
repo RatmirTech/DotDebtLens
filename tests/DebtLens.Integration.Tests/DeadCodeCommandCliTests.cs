@@ -25,7 +25,7 @@ public class DeadCodeCommandCliTests
             var deadCode = document.RootElement.GetProperty("DeadCode");
             Assert.Contains(
                 deadCode.EnumerateArray(),
-                e => e.GetProperty("Id").GetString() == "M:DeadCode.LiveEntry.DeadPrivateMethod" && e.GetProperty("Confidence").GetString() == "high");
+                e => e.GetProperty("Id").GetString() == "DeadCode!M:DeadCode.LiveEntry.DeadPrivateMethod" && e.GetProperty("Confidence").GetString() == "high");
         }
         finally
         {

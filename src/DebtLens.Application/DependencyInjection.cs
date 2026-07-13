@@ -34,6 +34,9 @@ public static class DependencyInjection
         services.AddSingleton<RatesUseCase>();
         services.AddSingleton<CalibrateUseCase>();
         services.AddSingleton<InterestUseCase>();
+        services.AddSingleton<ConvertUseCase>();
+        services.AddSingleton<ConsumersUseCase>();
+        services.AddSingleton<VerifyChangeSetUseCase>();
         return services;
     }
 }

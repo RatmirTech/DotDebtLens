@@ -23,7 +23,7 @@ public class MinimalApiTests
     {
         var graph = await AnalyzeAsync();
 
-        var node = Assert.Single(graph.Nodes, n => n.Id == "M:ItemHandlers.GetItem(System.Int32)");
+        var node = Assert.Single(graph.Nodes, n => n.Id == "MinimalApi!M:ItemHandlers.GetItem(System.Int32)");
         Assert.Contains("entrypoint:http", node.Tags);
         Assert.Contains("http:GET /items/{id}", node.Tags);
         Assert.Contains(graph.Entrypoints, e => e.Node == node.Id && e.Kind == EntrypointKind.Http && e.Route == "GET /items/{id}");
@@ -34,11 +34,11 @@ public class MinimalApiTests
     {
         var graph = await AnalyzeAsync();
 
-        var endpointNode = Assert.Single(graph.Nodes, n => n.Id == "M:Program#endpoint:GET:/hello");
+        var endpointNode = Assert.Single(graph.Nodes, n => n.Id == "MinimalApi!M:Program#endpoint:GET:/hello");
         Assert.Equal(NodeKind.Endpoint, endpointNode.Kind);
         Assert.Contains("entrypoint:http", endpointNode.Tags);
 
-        Assert.Contains(graph.Edges, e => e.From == endpointNode.Id && e.To == "M:Greeter.Greet" && e.Kind == EdgeKind.Calls);
+        Assert.Contains(graph.Edges, e => e.From == endpointNode.Id && e.To == "MinimalApi!M:Greeter.Greet" && e.Kind == EdgeKind.Calls);
     }
 
     [Fact]

@@ -20,17 +20,17 @@ public class AnalyzeMultiImplTests
         var (_, graph) = await AnalyzeAsync();
 
         var dispatchEdges = graph.Edges
-            .Where(e => e.From == "M:MultiImpl.INotifier.Send(System.String)")
+            .Where(e => e.From == "MultiImpl!M:MultiImpl.INotifier.Send(System.String)")
             .ToList();
 
         Assert.Equal(2, dispatchEdges.Count);
 
-        var toEmail = Assert.Single(dispatchEdges, e => e.To == "M:MultiImpl.EmailNotifier.Send(System.String)");
+        var toEmail = Assert.Single(dispatchEdges, e => e.To == "MultiImpl!M:MultiImpl.EmailNotifier.Send(System.String)");
         Assert.NotNull(toEmail.ViaDi);
         Assert.False(toEmail.ViaDi.Conditional);
-        Assert.Contains("M:MultiImpl.SmsNotifier.Send(System.String)", toEmail.ViaDi.Alternatives);
+        Assert.Contains("MultiImpl!M:MultiImpl.SmsNotifier.Send(System.String)", toEmail.ViaDi.Alternatives);
 
-        var toSms = Assert.Single(dispatchEdges, e => e.To == "M:MultiImpl.SmsNotifier.Send(System.String)");
+        var toSms = Assert.Single(dispatchEdges, e => e.To == "MultiImpl!M:MultiImpl.SmsNotifier.Send(System.String)");
         Assert.NotNull(toSms.ViaDi);
         Assert.True(toSms.ViaDi.Conditional);
         Assert.NotNull(toSms.ViaDi.Site);
