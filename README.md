@@ -20,10 +20,38 @@ debtlens flow --entry "GET /api/orders/{id}" --format mermaid
 Дальше:
 
 ```bash
-debtlens dead-code                 # недостижимый код: confidence high/medium/low, причины "почему жив"
-debtlens obsolete-report           # инвентаризация [Obsolete] с потребителями
-debtlens analyze --help            # полный список опций каждой команды: --help на любой команде
+debtlens dead-code                              # недостижимый код: confidence high/medium/low, причины "почему жив"
+debtlens obsolete-report                        # инвентаризация [Obsolete] с потребителями
+debtlens package-impact --package <Id>          # кто использует пакет + послойный план удаления
+debtlens exclusive --roots <id1,id2,...>        # что освободится, если удалить именно эти entrypoint'ы
+debtlens diff old.clfg.zip new.clfg.zip         # дельта узлов/рёбер/dead-code между двумя отчётами
+debtlens satd                                   # TODO/FIXME/HACK-комментарии, привязанные к символам
+debtlens obsolete-cascade --root <id> --reason "..."  # changeset.json: что пометить [Obsolete] вместе с root (только dry-run)
+debtlens apply changeset.json                   # превью changeset'а (только dry-run — файлы не меняются)
+debtlens ai-report --changeset changeset.json   # самодостаточный контекст изменения для агента/тикета
+debtlens gate --policy policy.json --sarif banned.sarif  # CI-гейт: пороги + ratchet-baseline + banned-пакеты (grace period), exit code 1 при провале
+debtlens import-usage usage.json                # RPS-экспорт → runtime-evidence на HTTP entrypoint'ах
+debtlens merge-annotations annotations.json     # ручные пометки (stale-candidate и т.п.) → manual-evidence
+debtlens stale                                  # DL0006: изолирован ∧ 0 трафика ∧ подтверждён вручную
+debtlens feature-flags                          # фича-флаги: verdict undefined/constant/active-toggle
+debtlens rates set delete-symbol 0.25 0.5 1.5   # три точки (o/m/p) часов на единицу категории
+debtlens estimate --scope changeset.json --rates rates.json --capacity "3,32"  # Monte Carlo: P50/P80 часов и недель
+debtlens calibrate actuals.csv --rates rates.json  # пересчёт rates по факту + отчёт MMRE/P80-покрытие
+debtlens interest --node <id> --principal-hours 10  # churn-прокси интереса долга + окупаемость в неделях
+debtlens convert old.clfg.zip new.clfg.zip      # миграция CLFG 1.x → 2.0 (assembly-квалифицированные ID)
+debtlens analyze --help                         # полный список опций каждой команды: --help на любой команде
 ```
+
+### debtlens-mcp — локальный MCP-сервер для агентов
+
+```bash
+dotnet tool install --global DebtLens.Mcp
+debtlens-mcp   # stdio-транспорт; подключить как локальный MCP-сервер в настройках вашего агента
+```
+
+Инструменты: `get_change_set`, `get_flow`, `get_consumers`, `get_migration_plan`, `get_context_pack`,
+`verify_change_set` — все читают только локальный `clfg.zip`/`changeset.json`, ни один не открывает
+Roslyn Workspace и не делает сетевых запросов.
 
 ### Установка из исходников (пока нет публикации на NuGet)
 
@@ -49,10 +77,11 @@ dotnet tool install --global --add-source ./nupkg DebtLens
 
 ### Известные ограничения
 
-Полный честный список — `docs/limitations.md`. Коротко: Scrutor/Autofac DI-регистрации,
-рефлексия за пределами `typeof`/`nameof`, `dynamic`, source generators (частично), VB.NET —
-не поддерживаются в MVP; такие места дают более широкий (`dispatch:any`) или менее точный граф,
-никогда не приводят к тихому пропуску без warning'а (`DLW0NN`, см. `docs/warnings.md`).
+Полный честный список — `docs/limitations.md`. Коротко: Autofac DI-регистрации, открытые
+generic-типы в DI, рефлексия за пределами `typeof`/`nameof`, `dynamic`, source generators
+(частично), VB.NET — не поддерживаются; такие места дают более широкий (`dispatch:cha`/`dispatch:any`)
+или менее точный граф, никогда не приводят к тихому пропуску без warning'а (`DLW0NN`, см.
+`docs/warnings.md`). Scrutor-декораторы поддержаны для одиночной регистрации (train 0.2).
 
 ---
 
@@ -159,7 +188,8 @@ UI стартует после CLI-этапа 2 (схема и первые gold
 
 ## 8. Что дальше (после MVP, для контекста агентов)
 
-Фаза 2: `obsolete-cascade` (каскадная пометка `[Obsolete]` с анализом эксклюзивности, включая тесты),
-`apply` changeset'ов, ai-report для внешнего ИИ-агента, package-impact с планом удаления, `diff` отчётов.
-Фаза 3: бэкенд-API, история отчётов, запрещённые библиотеки, Jira-интеграция. Агентам важно знать это,
-чтобы не закрывать архитектурные двери (поля `confidence`, структура changeset проектируются уже в MVP).
+Пост-MVP CLI-трейны 0.2–1.0 реализованы (полный статус — `docs/post-mvp-0.5-status.md` и
+`docs/post-mvp-1.0-status.md`): достоверность/пакеты, мутации/CI, evidence/фича-флаги,
+оценка/калибровка, и CLFG 2.0 + `convert` + SDK extension points + managed banned-libraries policy.
+Вне скоупа CLI сознательно: бэкенд-API, история отчётов между запусками, Jira-интеграция — отдельный
+деплоящийся сервис, а не расширение CLI-инструмента (см. `docs/limitations.md`).

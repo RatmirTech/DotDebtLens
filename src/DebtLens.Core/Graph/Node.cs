@@ -12,4 +12,13 @@ public sealed record Node(
     ObsoleteInfo Obsolete,
     NodeMetrics? Metrics,
     Accessibility Accessibility,
-    string? Snippet);
+    string? Snippet,
+    // CLFG 1.1 (ROADMAP-post-mvp.md 0.2 item 8): the compiled assembly name, not folded into Id itself
+    // (that's format-2.0 scope - "{Assembly}!{DocCommentId}") - lets a human/UI tell apart two
+    // same-named types from different projects that collide on doc-comment ID until then.
+    string? Assembly = null,
+    // CLFG 1.3 (ROADMAP-post-mvp.md train 0.4).
+    IReadOnlyList<Evidence>? Evidence = null)
+{
+    public IReadOnlyList<Evidence> Evidence { get; init; } = Evidence ?? [];
+}

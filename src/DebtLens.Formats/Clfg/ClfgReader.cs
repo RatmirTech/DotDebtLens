@@ -11,14 +11,24 @@ namespace DebtLens.Formats.Clfg;
 /// </summary>
 public static class ClfgReader
 {
-    public static async Task<(ClfgManifest Manifest, ClfgGraph Graph)> ReadAsync(string path, CancellationToken cancellationToken)
+    public static Task<(ClfgManifest Manifest, ClfgGraph Graph)> ReadAsync(string path, CancellationToken cancellationToken) =>
+        ReadCoreAsync(path, enforceVersion: true, cancellationToken);
+
+    /// <summary>Reads a container of any schemaVersion, skipping the major-version guard. Only for `debtlens convert` (ROADMAP-post-mvp.md train 1.0) - every other reader must go through <see cref="ReadAsync"/> so an unmigrated 1.x report is rejected, not silently misread as 2.x.</summary>
+    public static Task<(ClfgManifest Manifest, ClfgGraph Graph)> ReadAnyVersionAsync(string path, CancellationToken cancellationToken) =>
+        ReadCoreAsync(path, enforceVersion: false, cancellationToken);
+
+    private static async Task<(ClfgManifest Manifest, ClfgGraph Graph)> ReadCoreAsync(string path, bool enforceVersion, CancellationToken cancellationToken)
     {
         using var archive = ZipFile.OpenRead(path);
 
         var manifest = await ReadEntryAsync<ClfgManifest>(archive, "manifest.json", cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidDataException($"{path}: manifest.json missing from container.");
 
-        EnsureSupportedSchemaVersion(manifest.SchemaVersion);
+        if (enforceVersion)
+        {
+            EnsureSupportedSchemaVersion(manifest.SchemaVersion);
+        }
 
         var nodes = new List<Node>();
         foreach (var entry in ShardEntries(archive, "nodes-"))
@@ -43,8 +53,11 @@ public static class ClfgReader
         var branches = await ReadEntryAsync<List<Branch>>(archive, "branches.json", cancellationToken).ConfigureAwait(false) ?? [];
         var entrypoints = await ReadEntryAsync<List<Entrypoint>>(archive, "entrypoints.json", cancellationToken).ConfigureAwait(false) ?? [];
         var packages = await ReadEntryAsync<List<PackageRef>>(archive, "packages.json", cancellationToken).ConfigureAwait(false) ?? [];
+        var components = await ReadEntryAsync<List<Component>>(archive, "components.json", cancellationToken).ConfigureAwait(false) ?? [];
+        var satdFindings = await ReadEntryAsync<List<SatdFinding>>(archive, "satd.json", cancellationToken).ConfigureAwait(false) ?? [];
+        var featureFlags = await ReadEntryAsync<List<FeatureFlag>>(archive, "feature-flags.json", cancellationToken).ConfigureAwait(false) ?? [];
 
-        return (manifest, new ClfgGraph(nodes, edges, branches, entrypoints, packages));
+        return (manifest, new ClfgGraph(nodes, edges, branches, entrypoints, packages, components, satdFindings, featureFlags));
     }
 
     private static void EnsureSupportedSchemaVersion(string schemaVersion)

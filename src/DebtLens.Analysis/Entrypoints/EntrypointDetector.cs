@@ -213,14 +213,14 @@ public static class EntrypointDetector
 
                 if (handlerValue is IDelegateCreationOperation { Target: IAnonymousFunctionOperation lambda })
                 {
-                    var handlerId = SymbolIdGenerator.GetMinimalApiHandlerId(verb, route);
+                    var handlerId = SymbolIdGenerator.GetMinimalApiHandlerId(compilation.Assembly.Name, verb, route);
                     var site = SiteOf(invocationSyntax, solutionDirectory);
                     extraNodes.Add(new Node(
                         handlerId, NodeKind.Endpoint, routeText, null, projectName,
                         site is null ? [] : [site], ["entrypoint:http", $"http:{routeText}"],
                         ObsoleteInfo.NotObsolete, null, CoreAccessibility.Public, null));
 
-                    var (edges, _) = AnalysisOperationWalker.WalkBody(lambda.Body, handlerId, solutionDirectory);
+                    var (edges, _, _) = AnalysisOperationWalker.WalkBody(lambda.Body, handlerId, solutionDirectory);
                     extraEdges.AddRange(edges);
                     entrypoints.Add(new Entrypoint(handlerId, EntrypointKind.Http, routeText));
                 }

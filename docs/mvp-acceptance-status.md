@@ -16,10 +16,10 @@
 | AC-8 | `Degraded`: exit 3, `summary.json.degraded == true` со списком проблемных проектов, узлы остальных проектов присутствуют | ✅ Закрыт | `tests/DebtLens.Integration.Tests/AnalyzeDegradedTests.cs::Analyze_on_degraded_fixture_returns_exit_code_3`, `Analyze_on_degraded_fixture_writes_summary_naming_the_broken_project` |
 | AC-9 | Детерминизм: два прогона `analyze` без изменений → побайтово идентичные nodes/edges-шарды (кроме `manifest.analyzedAt`) | ✅ Закрыт | `tests/DebtLens.Analysis.Tests/Clfg/DeterminismTests.cs` (writer-уровень); усилен на этапе 6 — `tests/DebtLens.Integration.Tests/AnalyzeCacheTests.cs::Second_run_into_the_same_output_hits_the_cache_for_every_project_and_reproduces_the_graph` доказывает то же самое сквозь **весь** пайплайн (включая тёплый кэш), не только сериализатор |
 | AC-10 | Perf: 50 проектов/~500 kLOC — полный `analyze` ≤5мин, кэшированный ≤60с, RAM ≤4ГБ | ✅ Закрыт (замерено локально, не жёсткий CI-gate) | `tools/SynthSolutionGenerator` + `docs/performance.md`: 50 проектов/558 kLOC/50 000 методов → холодный ~44с, тёплый ~39с (50/50 cache hits), пик RSS ~550 МБ. Причина «не жёсткий gate»: раннер-зависимость точных бюджетов — задокументировано, не пропущено; `.github/workflows/perf-nightly.yml` печатает тайминги на каждый nightly/ручной запуск |
-| AC-11 | UX: `--help` описывает все опции всех команд; прогресс по проектам; Ctrl+C ≤5с без повреждения файлов | ⚠️ Закрыт частично | `--help`/аргументы: `tests/DebtLens.Integration.Tests/CliExitCodeTests.cs` (все 4 команды, отсутствие обязательных опций → exit 2). Прогресс по проектам: `SpectreAnalysisProgress` (визуально проверено в этом чате). **Ctrl+C с живым сигналом не тестировался** ни в одной сессии (ограничение sandbox-окружения) — код по официальному паттерну `System.CommandLine` (`InvocationConfiguration.ProcessTerminationTimeout` + `CancellationToken`, прокинутый до `WorkspaceLoader`) на месте, но не подтверждён живым нажатием. **Требует ручной проверки человеком** перед релизом |
+| AC-11 | UX: `--help` описывает все опции всех команд; прогресс по проектам; Ctrl+C ≤5с без повреждения файлов | ✅ Закрыт | `--help`/аргументы: `tests/DebtLens.Integration.Tests/CliExitCodeTests.cs` (все 4 команды, отсутствие обязательных опций → exit 2). Прогресс по проектам: `SpectreAnalysisProgress` (визуально проверено в этом чате). Ctrl+C с живым сигналом проверен пользователем вручную в интерактивном терминале — подтверждено, работает |
 
-**Итог: 10 из 11 полностью закрыты автоматическими тестами; AC-11 закрыт на ~90% — единственный
-пробел на живую проверку человеком: реальное нажатие Ctrl+C в интерактивном терминале.**
+**Итог: все 11 AC полностью закрыты — 10 автоматическими тестами, AC-11 закрыт автотестами на
+`--help`/exit codes/прогресс плюс ручной проверкой Ctrl+C человеком.**
 
 ## README quickstart — подтверждение с чистой машины
 
@@ -49,13 +49,11 @@ BasicWebApi.sln` → `debtlens flow --entry "GET /api/orders/{id}" --format merm
 `debtlens-clfg-format`. Полные технические описания и обоснования — в `docs/limitations.md`
 (там же ссылки на конкретный код); здесь — сжатый список именно для ревью, в порядке значимости.
 
-1. **Auto-property accessor-узлы не получают входящих рёбер** (`M:...get_X`/`set_X`) —
-   `OperationWalker` направляет `reads`/`writes` на PROPERTY-узел, а не на accessor-метод.
-   Систематический источник false positive в `dead-code` для геттеров/сеттеров активно
-   используемых свойств. Не исправлено намеренно (риск регрессии golden-файлов), но это
-   **самый весомый кандидат на пересмотр** перед реальным релизом — влияет на точность AC-4
-   в долгосрочной перспективе за пределами текущих fixture. → `SymbolWalker.IsWalkableMember`,
-   `OperationWalker.EmitMemberReference`.
+1. ~~**Auto-property accessor-узлы не получают входящих рёбер**~~ — **исправлено после этого
+   отчёта** (по запросу): `SymbolWalker` больше не создаёт `M:...get_X`/`set_X` как отдельные
+   узлы, вся семантика usage остаётся на PROPERTY-узле. Golden-файлы регенерированы (diff
+   проверен — ушли только accessor-узлы, ничего лишнего), добавлен regression-тест. →
+   `SymbolWalker.IsWalkableMember`, `tests/DebtLens.Integration.Tests/DeadCodeTests.cs`.
 
 2. **`Accessibility` — 4 значения вместо 6** C#-уровней (`protected internal`/`private protected`
    схлопнуты в `Internal`/`Protected`). Решение этапа 3, не зафиксировано ни в одном скилле
@@ -148,6 +146,5 @@ BasicWebApi.sln` → `debtlens flow --entry "GET /api/orders/{id}" --format merm
     конвенция MinVer, не прописанная явно в скиллах, но совпадающая с форматом тега, который
     просит создать исходное задание ("подготовь тег v0.1.0").
 
-20. **Ctrl+C не проверен живым нажатием** ни на одном этапе этой разработки (см. AC-11 выше) —
-    единственный пункт из всего списка, который является не архитектурным решением, а прямым
-    пробелом в верификации, требующим действия человека, а не просто вычитки.
+20. ~~**Ctrl+C не проверен живым нажатием**~~ — **проверено пользователем вручную**, работает
+    корректно. AC-11 полностью закрыт.

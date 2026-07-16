@@ -14,7 +14,8 @@
       }
     ],
     "viaDi": null,
-    "tags": []
+    "tags": [],
+    "certainty": null
   },
   {
     "from": "M:Shop.Core.IOrderRepository.Get(System.Guid)",
@@ -31,9 +32,11 @@
       "lifetime": "Scoped",
       "conditional": false,
       "condition": null,
-      "alternatives": []
+      "alternatives": [],
+      "chain": null
     },
-    "tags": []
+    "tags": [],
+    "certainty": null
   },
   {
     "from": "M:Shop.Core.IOrderService.Get(System.Guid)",
@@ -50,9 +53,11 @@
       "lifetime": "Scoped",
       "conditional": false,
       "condition": null,
-      "alternatives": []
+      "alternatives": [],
+      "chain": null
     },
-    "tags": []
+    "tags": [],
+    "certainty": null
   },
   {
     "from": "M:Shop.Core.OrderService.Get(System.Guid)",
@@ -64,6 +69,7 @@
     },
     "conditions": [],
     "viaDi": null,
-    "tags": []
+    "tags": [],
+    "certainty": null
   }
 ]

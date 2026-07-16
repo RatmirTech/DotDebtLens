@@ -32,6 +32,15 @@ public sealed record ClfgManifestInput(
 
 public static class ClfgSchema
 {
-    /// <summary>Frozen after AC checklist passes per mvp-cli.md §4 - do not bump without the §8 procedure.</summary>
-    public const string Version = "1.0.0";
+    /// <summary>
+    /// 2.0.0 (ROADMAP-post-mvp.md train 1.0): the one breaking change the whole 1.x line deferred.
+    /// Every symbol-derived node/entrypoint ID is now assembly-qualified
+    /// (<c>{Assembly}!{DocCommentId}</c>) instead of a bare doc-comment ID, closing the
+    /// same-named-symbol-in-different-assembly collision that 1.1's <c>Node.Assembly</c> field could
+    /// only flag (DLW011), not prevent. A 1.x report must be migrated with `debtlens convert` before
+    /// any 2.x command will read it - ClfgReader rejects a mismatched major version by design
+    /// (skill §8), and there is no dual-read shim for this one (unlike every additive 1.x minor
+    /// bump before it).
+    /// </summary>
+    public const string Version = "2.0.0";
 }

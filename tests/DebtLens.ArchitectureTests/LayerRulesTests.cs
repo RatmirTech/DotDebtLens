@@ -25,6 +25,7 @@ public class LayerRulesTests
     private const string WorkspaceName = "DebtLens.Workspace";
     private const string ApplicationName = "DebtLens.Application";
     private const string CliName = "DebtLens.Cli";
+    private const string McpName = "DebtLens.Mcp";
 
     private static readonly Assembly CoreAssembly = typeof(global::DebtLens.Core.AssemblyMarker).Assembly;
     private static readonly Assembly AnalysisAssembly = typeof(global::DebtLens.Analysis.AssemblyMarker).Assembly;
@@ -34,6 +35,7 @@ public class LayerRulesTests
     private static readonly Assembly ApplicationAssembly = typeof(global::DebtLens.Application.AssemblyMarker).Assembly;
     private static readonly Assembly RulesAbstractionsAssembly = typeof(global::DebtLens.Rules.Abstractions.AssemblyMarker).Assembly;
     private static readonly Assembly CliAssembly = typeof(global::DebtLens.Cli.Program).Assembly;
+    private static readonly Assembly McpAssembly = typeof(global::DebtLens.Mcp.Program).Assembly;
 
     private static readonly string RepoRoot = FindRepoRoot();
 
@@ -48,6 +50,7 @@ public class LayerRulesTests
         yield return [WorkspaceName, new[] { CoreName }];
         yield return [ApplicationName, new[] { CoreName, RulesAbstractionsName, AnalysisName, ReachabilityName, FormatsName, WorkspaceName }];
         yield return [CliName, new[] { ApplicationName }];
+        yield return [McpName, new[] { ApplicationName }];
     }
 
     [Theory]
@@ -84,6 +87,17 @@ public class LayerRulesTests
     public void Cli_only_depends_on_Application_by_IL_usage()
     {
         var result = Types.InAssembly(CliAssembly)
+            .Should()
+            .NotHaveDependencyOnAny(CoreName, RulesAbstractionsName, AnalysisName, ReachabilityName, FormatsName, WorkspaceName)
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, Describe(result));
+    }
+
+    [Fact]
+    public void Mcp_only_depends_on_Application_by_IL_usage()
+    {
+        var result = Types.InAssembly(McpAssembly)
             .Should()
             .NotHaveDependencyOnAny(CoreName, RulesAbstractionsName, AnalysisName, ReachabilityName, FormatsName, WorkspaceName)
             .GetResult();

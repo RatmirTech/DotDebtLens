@@ -41,6 +41,16 @@ internal static class AnalyzeCommand
             Description = "Console output verbosity.",
             DefaultValueFactory = _ => Verbosity.Normal,
         };
+        var satdPatternsOption = new Option<string[]>("--satd-patterns")
+        {
+            Description = "Comma-separated SATD comment markers, replacing (not merging with) the default TODO/FIXME/HACK/XXX/временно.",
+            AllowMultipleArgumentsPerToken = false,
+        };
+        var churnOption = new Option<bool>("--churn")
+        {
+            Description = "Add git commit-count metrics (churn30/90/365) to method/property nodes. Off by default: churn depends on when you run analyze and how deep your checkout is, not just on source content, so it isn't part of the reproducible-by-default report.",
+            DefaultValueFactory = _ => false,
+        };
 
         var command = new Command("analyze", "Load a .sln, build the code flow graph and write a CLFG report.")
         {
@@ -51,17 +61,22 @@ internal static class AnalyzeCommand
             excludeOption,
             snippetsOption,
             verbosityOption,
+            satdPatternsOption,
+            churnOption,
         };
 
         command.SetAction(async (parseResult, cancellationToken) =>
         {
+            var satdPatterns = parseResult.GetValue(satdPatternsOption);
             var request = new AnalyzeRequest(
                 parseResult.GetValue(solutionArgument)!.FullName,
                 parseResult.GetValue(outputOption)!.FullName,
                 parseResult.GetValue(tfmOption),
                 parseResult.GetValue(includeTestsOption),
                 parseResult.GetValue(excludeOption) ?? [],
-                parseResult.GetValue(snippetsOption));
+                parseResult.GetValue(snippetsOption),
+                satdPatterns is { Length: > 0 } ? satdPatterns : null,
+                parseResult.GetValue(churnOption));
 
             var verbosity = parseResult.GetValue(verbosityOption);
             var progress = new SpectreAnalysisProgress(console, verbosity);

@@ -18,6 +18,25 @@ public static class DependencyInjection
         services.AddSingleton<ObsoleteReportUseCase>();
         services.AddSingleton<FlowUseCase>();
         services.AddSingleton<DeadCodeUseCase>();
+        services.AddSingleton<PackageImpactUseCase>();
+        services.AddSingleton<ExclusiveUseCase>();
+        services.AddSingleton<DiffUseCase>();
+        services.AddSingleton<SatdUseCase>();
+        services.AddSingleton<ObsoleteCascadeUseCase>();
+        services.AddSingleton<ApplyUseCase>();
+        services.AddSingleton<AiReportUseCase>();
+        services.AddSingleton<GateUseCase>();
+        services.AddSingleton<ImportUsageUseCase>();
+        services.AddSingleton<MergeAnnotationsUseCase>();
+        services.AddSingleton<StaleUseCase>();
+        services.AddSingleton<FeatureFlagsUseCase>();
+        services.AddSingleton<EstimateUseCase>();
+        services.AddSingleton<RatesUseCase>();
+        services.AddSingleton<CalibrateUseCase>();
+        services.AddSingleton<InterestUseCase>();
+        services.AddSingleton<ConvertUseCase>();
+        services.AddSingleton<ConsumersUseCase>();
+        services.AddSingleton<VerifyChangeSetUseCase>();
         return services;
     }
 }

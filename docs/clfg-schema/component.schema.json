@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://debtlens.dev/schema/clfg/v1/component.schema.json",
+  "title": "CLFG 1.1 Component (components.json)",
+  "description": "A strongly-connected component in the `calls` subgraph, at method/type/project granularity. Only components with 2+ members are ever emitted - a lone recursive method is normal control flow, not a cycle worth reporting.",
+  "type": "object",
+  "required": ["id", "level", "members"],
+  "additionalProperties": true,
+  "properties": {
+    "id": { "type": "string" },
+    "level": {
+      "type": "string",
+      "enum": ["method", "type", "project"]
+    },
+    "members": {
+      "type": "array",
+      "minItems": 2,
+      "items": { "type": "string" }
+    }
+  }
+}

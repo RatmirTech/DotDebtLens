@@ -1,4 +1,5 @@
 using DebtLens.Analysis.Caching;
+using DebtLens.Analysis.Packages;
 using DebtLens.Core.Graph;
 using Microsoft.CodeAnalysis;
 
@@ -49,6 +50,7 @@ public static class GraphBuilder
         var perProjectEdges = new List<Edge>[loadedProjects.Count];
         var perProjectBranches = new List<Branch>[loadedProjects.Count];
         var perProjectInterfaceMethods = new List<string>[loadedProjects.Count];
+        var perProjectPackageUsageSites = new List<PackageUsageSite>[loadedProjects.Count];
         var cacheHitCount = 0;
 
         await Parallel.ForEachAsync(
@@ -70,6 +72,7 @@ public static class GraphBuilder
                     perProjectEdges[index] = [.. cached.Edges];
                     perProjectBranches[index] = [.. cached.Branches];
                     perProjectInterfaceMethods[index] = [.. cached.InterfaceOrAbstractMethodIds];
+                    perProjectPackageUsageSites[index] = [.. cached.PackageUsageSites];
                     return ValueTask.CompletedTask;
                 }
 
@@ -77,6 +80,7 @@ public static class GraphBuilder
                 var edges = new List<Edge>();
                 var branches = new List<Branch>();
                 var interfaceMethods = new List<string>();
+                var packageUsageSites = new List<PackageUsageSite>();
 
                 foreach (var (node, symbol) in SymbolWalker.WalkSymbols(compilation, projectName, solutionDirectory, excludeGlobs, includeSnippets))
                 {
@@ -85,9 +89,10 @@ public static class GraphBuilder
 
                     if (node.Kind is NodeKind.Method or NodeKind.Property or NodeKind.Field)
                     {
-                        var (memberEdges, memberBranches) = OperationWalker.Walk(symbol, node.Id, compilation, solutionDirectory);
+                        var (memberEdges, memberBranches, memberPackageUsageSites) = OperationWalker.Walk(symbol, node.Id, compilation, solutionDirectory);
                         edges.AddRange(memberEdges);
                         branches.AddRange(memberBranches);
+                        packageUsageSites.AddRange(memberPackageUsageSites);
                     }
 
                     if (symbol is IMethodSymbol { MethodKind: MethodKind.Ordinary } method &&
@@ -101,10 +106,11 @@ public static class GraphBuilder
                 perProjectEdges[index] = edges;
                 perProjectBranches[index] = branches;
                 perProjectInterfaceMethods[index] = interfaceMethods;
+                perProjectPackageUsageSites[index] = packageUsageSites;
 
                 if (cacheKey is not null)
                 {
-                    ProjectGraphCache.Save(cacheDirectory!, new ProjectCacheEntry(projectName, cacheKey, nodes, edges, branches, interfaceMethods));
+                    ProjectGraphCache.Save(cacheDirectory!, new ProjectCacheEntry(projectName, cacheKey, nodes, edges, branches, interfaceMethods, packageUsageSites));
                 }
 
                 return ValueTask.CompletedTask;
@@ -114,7 +120,8 @@ public static class GraphBuilder
         var allEdges = perProjectEdges.SelectMany(e => e).ToList();
         var allBranches = perProjectBranches.SelectMany(b => b).ToList();
         var interfaceMethodIds = new HashSet<string>(perProjectInterfaceMethods.SelectMany(m => m), StringComparer.Ordinal);
+        var allPackageUsageSites = perProjectPackageUsageSites.SelectMany(p => p).ToList();
 
-        return new RawGraphBuildResult(allNodes, allEdges, allBranches, interfaceMethodIds, cacheHitCount);
+        return new RawGraphBuildResult(allNodes, allEdges, allBranches, interfaceMethodIds, cacheHitCount, allPackageUsageSites);
     }
 }

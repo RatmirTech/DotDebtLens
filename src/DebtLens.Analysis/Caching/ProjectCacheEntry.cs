@@ -1,3 +1,4 @@
+using DebtLens.Analysis.Packages;
 using DebtLens.Core.Graph;
 
 namespace DebtLens.Analysis.Caching;
@@ -9,4 +10,8 @@ public sealed record ProjectCacheEntry(
     IReadOnlyList<Node> Nodes,
     IReadOnlyList<Edge> Edges,
     IReadOnlyList<Branch> Branches,
-    IReadOnlyList<string> InterfaceOrAbstractMethodIds);
+    IReadOnlyList<string> InterfaceOrAbstractMethodIds,
+    IReadOnlyList<PackageUsageSite>? PackageUsageSites = null)
+{
+    public IReadOnlyList<PackageUsageSite> PackageUsageSites { get; } = PackageUsageSites ?? [];
+}

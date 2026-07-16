@@ -22,10 +22,15 @@
     },
     "metrics": {
       "loc": 18,
-      "cyclomatic": 4
+      "cyclomatic": 4,
+      "churn30": null,
+      "churn90": null,
+      "churn365": null
     },
     "accessibility": "public",
-    "snippet": null
+    "snippet": null,
+    "assembly": null,
+    "evidence": []
   },
   {
     "id": "M:Shop.Core.IOrderRepository.Get(System.Guid)",
@@ -47,10 +52,15 @@
     },
     "metrics": {
       "loc": 18,
-      "cyclomatic": 4
+      "cyclomatic": 4,
+      "churn30": null,
+      "churn90": null,
+      "churn365": null
     },
     "accessibility": "public",
-    "snippet": null
+    "snippet": null,
+    "assembly": null,
+    "evidence": []
   },
   {
     "id": "M:Shop.Core.IOrderService.Get(System.Guid)",
@@ -72,10 +82,15 @@
     },
     "metrics": {
       "loc": 18,
-      "cyclomatic": 4
+      "cyclomatic": 4,
+      "churn30": null,
+      "churn90": null,
+      "churn365": null
     },
     "accessibility": "public",
-    "snippet": null
+    "snippet": null,
+    "assembly": null,
+    "evidence": []
   },
   {
     "id": "M:Shop.Core.OrderRepository.Get(System.Guid)",
@@ -97,10 +112,15 @@
     },
     "metrics": {
       "loc": 18,
-      "cyclomatic": 4
+      "cyclomatic": 4,
+      "churn30": null,
+      "churn90": null,
+      "churn365": null
     },
     "accessibility": "public",
-    "snippet": null
+    "snippet": null,
+    "assembly": null,
+    "evidence": []
   },
   {
     "id": "M:Shop.Core.OrderService.Get(System.Guid)",
@@ -122,9 +142,14 @@
     },
     "metrics": {
       "loc": 18,
-      "cyclomatic": 4
+      "cyclomatic": 4,
+      "churn30": null,
+      "churn90": null,
+      "churn365": null
     },
     "accessibility": "public",
-    "snippet": null
+    "snippet": null,
+    "assembly": null,
+    "evidence": []
   }
 ]

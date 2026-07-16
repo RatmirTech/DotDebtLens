@@ -21,6 +21,23 @@ internal static class Program
         var obsoleteReportUseCase = serviceProvider.GetRequiredService<ObsoleteReportUseCase>();
         var flowUseCase = serviceProvider.GetRequiredService<FlowUseCase>();
         var deadCodeUseCase = serviceProvider.GetRequiredService<DeadCodeUseCase>();
+        var packageImpactUseCase = serviceProvider.GetRequiredService<PackageImpactUseCase>();
+        var exclusiveUseCase = serviceProvider.GetRequiredService<ExclusiveUseCase>();
+        var diffUseCase = serviceProvider.GetRequiredService<DiffUseCase>();
+        var satdUseCase = serviceProvider.GetRequiredService<SatdUseCase>();
+        var obsoleteCascadeUseCase = serviceProvider.GetRequiredService<ObsoleteCascadeUseCase>();
+        var applyUseCase = serviceProvider.GetRequiredService<ApplyUseCase>();
+        var aiReportUseCase = serviceProvider.GetRequiredService<AiReportUseCase>();
+        var gateUseCase = serviceProvider.GetRequiredService<GateUseCase>();
+        var importUsageUseCase = serviceProvider.GetRequiredService<ImportUsageUseCase>();
+        var mergeAnnotationsUseCase = serviceProvider.GetRequiredService<MergeAnnotationsUseCase>();
+        var staleUseCase = serviceProvider.GetRequiredService<StaleUseCase>();
+        var featureFlagsUseCase = serviceProvider.GetRequiredService<FeatureFlagsUseCase>();
+        var estimateUseCase = serviceProvider.GetRequiredService<EstimateUseCase>();
+        var ratesUseCase = serviceProvider.GetRequiredService<RatesUseCase>();
+        var calibrateUseCase = serviceProvider.GetRequiredService<CalibrateUseCase>();
+        var interestUseCase = serviceProvider.GetRequiredService<InterestUseCase>();
+        var convertUseCase = serviceProvider.GetRequiredService<ConvertUseCase>();
 
         var rootCommand = new RootCommand("debtlens — static technical-debt analysis for .NET solutions.")
         {
@@ -28,6 +45,23 @@ internal static class Program
             DeadCodeCommand.Build(deadCodeUseCase, console),
             ObsoleteReportCommand.Build(obsoleteReportUseCase, console),
             FlowCommand.Build(flowUseCase, console),
+            PackageImpactCommand.Build(packageImpactUseCase, console),
+            ExclusiveCommand.Build(exclusiveUseCase, console),
+            DiffCommand.Build(diffUseCase, console),
+            SatdCommand.Build(satdUseCase, console),
+            ObsoleteCascadeCommand.Build(obsoleteCascadeUseCase, console),
+            ApplyCommand.Build(applyUseCase, console),
+            AiReportCommand.Build(aiReportUseCase, console),
+            GateCommand.Build(gateUseCase, console),
+            ImportUsageCommand.Build(importUsageUseCase, console),
+            MergeAnnotationsCommand.Build(mergeAnnotationsUseCase, console),
+            StaleCommand.Build(staleUseCase, console),
+            FeatureFlagsCommand.Build(featureFlagsUseCase, console),
+            EstimateCommand.Build(estimateUseCase, console),
+            RatesCommand.Build(ratesUseCase, console),
+            CalibrateCommand.Build(calibrateUseCase, console),
+            InterestCommand.Build(interestUseCase, console),
+            ConvertCommand.Build(convertUseCase, console),
         };
 
         var configuration = new InvocationConfiguration

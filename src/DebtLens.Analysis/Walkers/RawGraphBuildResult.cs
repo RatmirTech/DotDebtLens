@@ -1,3 +1,4 @@
+using DebtLens.Analysis.Packages;
 using DebtLens.Core.Graph;
 
 namespace DebtLens.Analysis.Walkers;
@@ -11,4 +12,8 @@ public sealed record RawGraphBuildResult(
     IReadOnlyList<Edge> Edges,
     IReadOnlyList<Branch> Branches,
     IReadOnlySet<string> InterfaceOrAbstractMethodIds,
-    int CacheHitCount = 0);
+    int CacheHitCount = 0,
+    IReadOnlyList<PackageUsageSite>? PackageUsageSites = null)
+{
+    public IReadOnlyList<PackageUsageSite> PackageUsageSites { get; } = PackageUsageSites ?? [];
+}

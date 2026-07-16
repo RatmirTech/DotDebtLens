@@ -1,6 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <!-- IDispatchLinker needs live Roslyn Solution/Compilation access (skill: a dispatch linker
+         resolves a framework-specific pattern via semantic-model queries, not just the primitive
+         graph) - same package/version DebtLens.Analysis already depends on. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\DebtLens.Core\DebtLens.Core.csproj" />
   </ItemGroup>
 

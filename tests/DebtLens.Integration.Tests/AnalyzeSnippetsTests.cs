@@ -24,7 +24,7 @@ public class AnalyzeSnippetsTests
     {
         var graph = await AnalyzeAsync(includeSnippets: true);
 
-        var method = Assert.Single(graph.Nodes, n => n.Id == "M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)");
+        var method = Assert.Single(graph.Nodes, n => n.Id == "Shop.Api!M:Shop.Api.Controllers.OrdersController.GetById(System.Guid)");
         Assert.NotNull(method.Snippet);
         Assert.Contains("GetById", method.Snippet, StringComparison.Ordinal);
     }

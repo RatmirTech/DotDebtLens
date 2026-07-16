@@ -27,14 +27,14 @@ public class DeadCodeTests
         var graph = await AnalyzeAsync(DeadCodeSln);
         var result = ReachabilityEngine.Compute(graph, "auto");
 
-        Assert.Contains(result.DeadCode, f => f.Node.Id == "M:DeadCode.LiveEntry.DeadPrivateMethod" && f.Confidence == Confidence.High);
-        Assert.Contains(result.DeadCode, f => f.Node.Id == "T:DeadCode.DeadInternalHelper" && f.Confidence == Confidence.High);
+        Assert.Contains(result.DeadCode, f => f.Node.Id == "DeadCode!M:DeadCode.LiveEntry.DeadPrivateMethod" && f.Confidence == Confidence.High);
+        Assert.Contains(result.DeadCode, f => f.Node.Id == "DeadCode!T:DeadCode.DeadInternalHelper" && f.Confidence == Confidence.High);
     }
 
     [Theory]
-    [InlineData("T:DeadCode.KeptByTypeofCase", "keptBy:nameof")]
-    [InlineData("T:DeadCode.KeptByDiImpl", "keptBy:di")]
-    [InlineData("T:DeadCode.Controllers.SampleDto", "keptBy:serialization")]
+    [InlineData("DeadCode!T:DeadCode.KeptByTypeofCase", "keptBy:nameof")]
+    [InlineData("DeadCode!T:DeadCode.KeptByDiImpl", "keptBy:di")]
+    [InlineData("DeadCode!T:DeadCode.Controllers.SampleDto", "keptBy:serialization")]
     public async Task AC4_keep_cases_never_reach_high_confidence_and_carry_their_tag(string nodeId, string expectedTag)
     {
         var graph = await AnalyzeAsync(DeadCodeSln);
@@ -46,13 +46,30 @@ public class DeadCodeTests
     }
 
     [Fact]
+    public async Task Property_accessor_methods_get_no_node_and_the_property_itself_is_not_falsely_dead()
+    {
+        // Regression: OperationWalker.EmitMemberReference targets the PROPERTY symbol for reads/
+        // writes, never the accessor method - so a separate get_X/set_X node structurally could
+        // never receive an incoming edge, even for an actively-used property (e.g. SampleDto's
+        // Description, read via `dto.Description` in DtoController.Post). Fixed by not walking
+        // property accessors as their own nodes at all (SymbolWalker.IsWalkableMember).
+        var graph = await AnalyzeAsync(DeadCodeSln);
+
+        Assert.DoesNotContain(graph.Nodes, n => n.Id.Contains(".get_", StringComparison.Ordinal) || n.Id.Contains(".set_", StringComparison.Ordinal));
+
+        var result = ReachabilityEngine.Compute(graph, "auto");
+        Assert.DoesNotContain(result.DeadCode, f => f.Node.Id == "DeadCode!P:DeadCode.Controllers.SampleDto.Description");
+        Assert.Contains(graph.Edges, e => e.To == "DeadCode!P:DeadCode.Controllers.SampleDto.Description" && e.Kind == "reads");
+    }
+
+    [Fact]
     public async Task AC5_symbol_reachable_only_from_a_test_is_not_reported_as_dead_code()
     {
         var graph = await AnalyzeAsync(TestsConsumersSln);
         var result = ReachabilityEngine.Compute(graph, "auto");
 
-        Assert.DoesNotContain(result.DeadCode, f => f.Node.Id == "M:Lib.Calculator.OnlyCalledFromTests(System.Int32)");
-        Assert.Contains(result.ReachableOnlyFromTests, n => n.Id == "M:Lib.Calculator.OnlyCalledFromTests(System.Int32)");
+        Assert.DoesNotContain(result.DeadCode, f => f.Node.Id == "Lib!M:Lib.Calculator.OnlyCalledFromTests(System.Int32)");
+        Assert.Contains(result.ReachableOnlyFromTests, n => n.Id == "Lib!M:Lib.Calculator.OnlyCalledFromTests(System.Int32)");
     }
 
     [Fact]

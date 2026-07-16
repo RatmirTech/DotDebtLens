@@ -1,6 +1,11 @@
+using DebtLens.Analysis.Churn;
 using DebtLens.Analysis.Di;
 using DebtLens.Analysis.Entrypoints;
+using DebtLens.Analysis.FeatureFlags;
+using DebtLens.Analysis.Graph;
 using DebtLens.Analysis.KeepHeuristics;
+using DebtLens.Analysis.Packages;
+using DebtLens.Analysis.Satd;
 using DebtLens.Analysis.Walkers;
 using DebtLens.Core.Graph;
 using DebtLens.Core.Summary;
@@ -8,20 +13,32 @@ using DebtLens.Formats.Clfg;
 using DebtLens.Formats.Sarif;
 using DebtLens.Formats.Summary;
 using DebtLens.Reachability;
+using DebtLens.Rules.Abstractions;
 using DebtLens.Workspace;
 
 namespace DebtLens.Application.UseCases;
 
 /// <summary>
 /// Open the solution, walk loaded projects (SymbolWalker/OperationWalker/BranchExtractor), resolve DI
-/// registrations and interface dispatch (DiResolver/InterfaceDispatchLinker), detect entrypoints and
+/// registrations and interface dispatch (DiResolver/InterfaceDispatchLinker), map package usage
+/// (PackageUsageMapper), condense the call graph into cycles (SccComputer), detect entrypoints and
 /// keep-heuristics (EntrypointDetector/KeepHeuristicScanner), compute reachability, and write
-/// summary.json + clfg.zip + findings.sarif (mvp-cli.md §2.4). PackageUsageMapper (packages.json) is
-/// not scheduled to any stage of the plan - packages.json stays an empty valid array (see
-/// docs/limitations.md).
+/// summary.json + clfg.zip + findings.sarif (mvp-cli.md §2.4, ROADMAP-post-mvp.md train 0.2).
+///
+/// Train 1.0 SDK extension points (constructor params, both default to a sensible built-in list -
+/// see docs/clfg-schema/CHANGELOG.md 2.0.0 entry): <paramref name="dispatchLinkers"/> runs after
+/// DI/interface dispatch, each contributing its own `calls` edges the same way `MediatRLinker` (the
+/// reference implementation) always did; <paramref name="customRules"/> run once the graph is fully
+/// built and their findings are appended to findings.sarif alongside the built-in DL00xx rules.
 /// </summary>
-public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
+public sealed class AnalyzeUseCase(
+    WorkspaceLoader workspaceLoader,
+    IReadOnlyList<IDispatchLinker>? dispatchLinkers = null,
+    IReadOnlyList<IDebtRule>? customRules = null)
 {
+    private readonly IReadOnlyList<IDispatchLinker> _dispatchLinkers = dispatchLinkers ?? [new DebtLens.Analysis.Di.MediatRLinker()];
+    private readonly IReadOnlyList<IDebtRule> _customRules = customRules ?? [];
+
     public async Task<AnalyzeResult> ExecuteAsync(AnalyzeRequest request, IAnalysisProgress progress, CancellationToken cancellationToken)
     {
         if (!File.Exists(request.SolutionPath))
@@ -129,27 +146,58 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
         }
 
         var typeofNameofIds = KeepHeuristicScanner.ScanTypeofAndNameofReferences(walkableProjects);
+        var optionsPatternIds = KeepHeuristicScanner.ScanOptionsPatternTypes(walkableProjects);
 
         var linkedEdges = await InterfaceDispatchLinker.LinkAsync(
             loaded.Solution,
             raw.Edges,
             diResult.Table,
             raw.InterfaceOrAbstractMethodIds,
+            diResult.RegisteredImplementationTypeIds,
             walkableProjects.Select(p => p.Compilation).ToList(),
             cancellationToken).ConfigureAwait(false);
+
+        var dispatchLinkerEdges = new List<Edge>();
+        foreach (var linker in _dispatchLinkers)
+        {
+            dispatchLinkerEdges.AddRange(await linker.LinkAsync(loaded.Solution, walkableProjects, cancellationToken).ConfigureAwait(false));
+        }
 
         var mergedNodes = MergeNodeTags(
             [.. raw.Nodes, .. diResult.StubNodes, .. entrypointResult.ExtraNodes],
             entrypointResult.NodeTagsToAdd,
             typeofNameofIds,
-            diResult.RegisteredImplementationTypeIds);
+            diResult.RegisteredImplementationTypeIds,
+            optionsPatternIds);
+
+        DetectAmbiguousDocIds(mergedNodes, warnings, progress);
+
+        var (packages, packageEdges) = PackageUsageMapper.Compute(
+            walkableProjectInfos.Select(p => (p.Project.Name, Path.GetDirectoryName(p.Project.FilePath) ?? solutionDirectory)).ToList(),
+            raw.PackageUsageSites);
+
+        var satdPatterns = request.SatdPatterns ?? SatdScanner.DefaultPatterns;
+        var satdFindings = walkableProjects
+            .SelectMany(p => SatdScanner.Scan(p.Compilation, p.ProjectName, solutionDirectory, satdPatterns))
+            .ToList();
+
+        var nodesWithChurn = request.IncludeChurn
+            ? MergeChurn(mergedNodes, await GitChurnScanner.ScanAsync(solutionDirectory, cancellationToken).ConfigureAwait(false))
+            : mergedNodes;
+
+        var featureFlags = ComputeFeatureFlags(
+            FeatureFlagScanner.ScanCodeGates(walkableProjects), FeatureFlagScanner.ScanAppsettingsMatrix(solutionDirectory));
 
         var graph = new ClfgGraph(
-            mergedNodes,
-            [.. raw.Edges, .. linkedEdges, .. entrypointResult.ExtraEdges],
+            nodesWithChurn,
+            [.. raw.Edges, .. linkedEdges, .. dispatchLinkerEdges, .. entrypointResult.ExtraEdges, .. packageEdges],
             raw.Branches,
             entrypointResult.Entrypoints,
-            []);
+            packages,
+            SatdFindings: satdFindings,
+            FeatureFlags: featureFlags);
+
+        graph = graph with { Components = SccComputer.Compute(graph) };
 
         var manifestInput = new ClfgManifestInput(
             ToolVersion.Current,
@@ -163,7 +211,7 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
             AggregateWarnings(warnings));
 
         await ClfgWriter.WriteAsync(Path.Combine(request.OutputDirectory, "clfg.zip"), manifestInput, graph, cancellationToken).ConfigureAwait(false);
-        await WriteFindingsAsync(Path.Combine(request.OutputDirectory, "findings.sarif"), graph, cancellationToken).ConfigureAwait(false);
+        await WriteFindingsAsync(Path.Combine(request.OutputDirectory, "findings.sarif"), graph, _customRules, cancellationToken).ConfigureAwait(false);
 
         var outcome = isDegraded ? AnalyzeOutcome.Degraded : AnalyzeOutcome.Success;
         return new AnalyzeResult(outcome, summary, ErrorMessage: null);
@@ -173,7 +221,8 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
         IReadOnlyList<Node> nodes,
         IReadOnlyDictionary<string, List<string>> entrypointTags,
         IReadOnlySet<string> typeofNameofIds,
-        IReadOnlySet<string> diRegisteredTypeIds)
+        IReadOnlySet<string> diRegisteredTypeIds,
+        IReadOnlySet<string> optionsPatternIds)
     {
         var result = new List<Node>(nodes.Count);
         foreach (var node in nodes)
@@ -199,6 +248,11 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
                 Add("keptBy:di");
             }
 
+            if (optionsPatternIds.Contains(node.Id))
+            {
+                Add("keptBy:config");
+            }
+
             if (extraTags is null)
             {
                 result.Add(node);
@@ -211,8 +265,73 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
         return result;
     }
 
+    /// <summary>ROADMAP-post-mvp.md 0.3: only Method/Property nodes carry Metrics at all (skill §3) - churn is keyed by the node's PRIMARY (first) location's file, matching how ComputeMetrics/BuildNode already treat a node's declaration as single-sited for metrics purposes.</summary>
+    private static List<Node> MergeChurn(List<Node> nodes, IReadOnlyDictionary<string, FileChurn> churnByFile)
+    {
+        if (churnByFile.Count == 0)
+        {
+            return [.. nodes];
+        }
+
+        var result = new List<Node>(nodes.Count);
+        foreach (var node in nodes)
+        {
+            var file = node.Locations.Count > 0 ? node.Locations[0].File : null;
+            if (node.Metrics is null || file is null || !churnByFile.TryGetValue(file, out var churn))
+            {
+                result.Add(node);
+                continue;
+            }
+
+            result.Add(node with { Metrics = node.Metrics with { Churn30 = churn.Changes30, Churn90 = churn.Changes90, Churn365 = churn.Changes365 } });
+        }
+
+        return result;
+    }
+
+    /// <summary>ROADMAP-post-mvp.md 0.4: one FeatureFlag record per distinct flag name found gated in code, cross-referenced against the appsettings matrix for a verdict.</summary>
+    private static List<FeatureFlag> ComputeFeatureFlags(
+        IReadOnlyList<FeatureFlagGate> gates, IReadOnlyDictionary<string, Dictionary<string, bool>> matrix)
+    {
+        return gates
+            .GroupBy(g => g.FlagName, StringComparer.Ordinal)
+            .Select(group =>
+            {
+                var environmentValues = matrix.GetValueOrDefault(group.Key, new Dictionary<string, bool>(StringComparer.Ordinal));
+                var distinctValues = environmentValues.Values.Distinct().Count();
+                var verdict = environmentValues.Count == 0
+                    ? FeatureFlagVerdict.Undefined
+                    : distinctValues > 1 ? FeatureFlagVerdict.ActiveToggle : FeatureFlagVerdict.Constant;
+
+                return new FeatureFlag(
+                    group.Key,
+                    verdict,
+                    [FeatureFlagConsumer.CodeGate],
+                    environmentValues,
+                    group.Select(g => g.GateNodeId).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToList());
+            })
+            .OrderBy(f => f.Name, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>ROADMAP-post-mvp.md 0.2 item 8 (DLW011): two distinct symbols from different assemblies whose doc-comment ID collides - Node.assembly lets a human tell them apart, but a one-time warning still surfaces the ambiguity rather than merging them silently (see docs/limitations.md - full uniqueness is format-2.0 scope).</summary>
+    private static void DetectAmbiguousDocIds(IReadOnlyList<Node> nodes, List<AnalysisWarning> warnings, IAnalysisProgress progress)
+    {
+        var collisionCount = nodes
+            .Where(n => n.Assembly is not null)
+            .GroupBy(n => n.Id, StringComparer.Ordinal)
+            .Count(g => g.Select(n => n.Assembly).Distinct(StringComparer.Ordinal).Count() > 1);
+
+        if (collisionCount > 0)
+        {
+            var warning = new AnalysisWarning("DLW011", $"{collisionCount} node id(s) are shared by symbols from different assemblies; see each node's assembly field to tell them apart.");
+            warnings.Add(warning);
+            progress.OnWarning(warning.Code, warning.Message);
+        }
+    }
+
     /// <summary>Skill §7: DL0001 DeadCode / DL0002 ReachableOnlyFromTests / DL0003 ObsoleteWithConsumers, all computed with `--roots auto` (the default root selection).</summary>
-    private static async Task WriteFindingsAsync(string path, ClfgGraph graph, CancellationToken cancellationToken)
+    private static async Task WriteFindingsAsync(string path, ClfgGraph graph, IReadOnlyList<IDebtRule> customRules, CancellationToken cancellationToken)
     {
         var reachability = ReachabilityEngine.Compute(graph, "auto");
 
@@ -232,7 +351,17 @@ public sealed class AnalyzeUseCase(WorkspaceLoader workspaceLoader)
             .Select(n => new SarifObsoleteEntry(n, consumersByNodeId[n.Id]))
             .ToList();
 
-        await SarifWriter.WriteAsync(path, ToolVersion.Current, deadCodeEntries, reachability.ReachableOnlyFromTests, obsoleteWithConsumers, cancellationToken)
+        var staleEndpoints = StalenessEngine.ComputeStaleEndpoints(graph)
+            .Select(f => new SarifStaleEndpointEntry(f.Node, f.Reasons))
+            .ToList();
+
+        var customRuleFindings = customRules
+            .SelectMany(rule => rule.Evaluate(graph).Select(f => new SarifCustomRuleEntry(rule.RuleId, rule.RuleName, f.NodeId, f.Message, f.Severity.ToString())))
+            .ToList();
+
+        await SarifWriter.WriteAsync(
+            path, ToolVersion.Current, deadCodeEntries, reachability.ReachableOnlyFromTests, obsoleteWithConsumers,
+            graph.Components, graph.SatdFindings, staleEndpoints, graph.FeatureFlags, customRuleFindings, cancellationToken)
             .ConfigureAwait(false);
     }
 

@@ -20,8 +20,8 @@ public class AnalyzeBranchesTests
         var (_, graph) = await AnalyzeAsync();
 
         var edge = graph.Edges.Single(e =>
-            e.From == "M:Branches.BranchExamples.IfElse(System.Boolean)" &&
-            e.To == "M:Branches.Logger.LogFalse");
+            e.From == "Branches!M:Branches.BranchExamples.IfElse(System.Boolean)" &&
+            e.To == "Branches!M:Branches.Logger.LogFalse");
 
         var condition = Assert.Single(edge.Conditions);
         Assert.Equal("false", condition.Outcome);
@@ -34,7 +34,7 @@ public class AnalyzeBranchesTests
         var (_, graph) = await AnalyzeAsync();
 
         var switchBranches = graph.Branches
-            .Where(b => b.Method == "M:Branches.BranchExamples.ThreeWaySwitch(System.Int32)")
+            .Where(b => b.Method == "Branches!M:Branches.BranchExamples.ThreeWaySwitch(System.Int32)")
             .ToList();
 
         var branch = Assert.Single(switchBranches);

@@ -40,10 +40,22 @@
       "type": ["object", "null"],
       "properties": {
         "loc": { "type": ["integer", "null"] },
-        "cyclomatic": { "type": ["integer", "null"] }
+        "cyclomatic": { "type": ["integer", "null"] },
+        "churn30": { "type": ["integer", "null"], "description": "CLFG 1.2: only populated with `analyze --churn` (off by default, see CHANGELOG 1.2.0)." },
+        "churn90": { "type": ["integer", "null"] },
+        "churn365": { "type": ["integer", "null"] }
       }
     },
     "accessibility": { "type": "string", "enum": ["public", "internal", "protected", "private"] },
-    "snippet": { "type": ["string", "null"] }
+    "snippet": { "type": ["string", "null"] },
+    "assembly": {
+      "type": ["string", "null"],
+      "description": "CLFG 1.1: the compiled assembly name. Not required (absent/null on a report written by a 1.0 tool version) - lets a human/UI tell apart two same-named symbols from different projects whose id collides, until format 2.0 folds the assembly into id itself."
+    },
+    "evidence": {
+      "type": "array",
+      "description": "CLFG 1.3: see evidence.schema.json. Not required (absent on a report written by a 1.2 or earlier tool version).",
+      "items": { "$ref": "evidence.schema.json" }
+    }
   }
 }
